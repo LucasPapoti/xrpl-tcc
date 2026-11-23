@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "depositor": {
+    "issuers": [
+      {
+        "address": "rL7oLd4KDXcCfjPcCWpLF7WGATxPG7gcVp",
+        "credentialTypes": [
+          "PISTIS:DEPOSITOR:v1",
+          "PISTIS:DEPOSITOR:v2",
+          "PISTIS:DEPOSITOR:v3"
+        ]
+      }
+    ]
+  },
+  "borrower": {
+    "issuers": [
+      {
+        "address": "rL7oLd4KDXcCfjPcCWpLF7WGATxPG7gcVp",
+        "credentialTypes": [
+          "PISTIS:CREDIT-ELIG:B:v1",
+          "PISTIS:CREDIT-ELIG:B:v2",
+          "PISTIS:CREDIT-ELIG:B:v3"
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,44 @@
+sequenceDiagram
+    autonumber
+    participant T as Tomador
+    participant E as Emissor de Credenciais
+    participant LB as Loan Broker
+    participant APP as Aplicação Pistis
+    participant XRPL as XRP Ledger local
+
+    Note over T,XRPL: Vault com BorrowerDomainID, cobertura e liquidez disponíveis
+    T->>APP: Solicitar Credencial (Emissor, tipo do Tomador)
+    Note over APP: Pedido local no pending.jsonl do Emissor
+    E->>APP: Verificar Pedidos — selecionar pedido e emitir
+    APP->>XRPL: CredentialCreate (Subject Tomador, CredentialType)
+    XRPL-->>APP: Credencial emitida
+    Note over APP: Pedido marcado como issued após sucesso
+    T->>APP: Credenciais Pendentes — selecionar e aceitar
+    APP->>XRPL: CredentialAccept pelo Tomador
+    XRPL-->>APP: Credencial aceita
+
+    LB->>APP: Originação — criar proposta de 100 XRP
+    Note over LB,APP: Uma parcela, intervalo de 86400 segundos e juros zero
+    APP->>APP: Preparar LoanSet e assinar pela conta do Loan Broker
+    Note over APP: Transação parcialmente assinada em proposals.jsonl, fora do ledger
+    APP-->>LB: Proposta preparada
+    T->>APP: Originação — consultar, revisar e aceitar proposta
+    APP->>APP: Acrescentar assinatura do Tomador
+    APP->>XRPL: Submeter LoanSet completo (VaultID, LoanBrokerID, termos)
+    XRPL->>XRPL: Verificar assinaturas, referências e credenciamento pelo BorrowerDomainID
+    XRPL->>XRPL: Criar Loan com CredentialIssuer e CredentialType
+    XRPL-->>APP: LoanID e liberação de 100 XRP ao Tomador
+    T->>APP: Consultar Empréstimo — conferir Loan e credenciamento
+    APP->>XRPL: Consultar Loan
+    XRPL-->>APP: Estado e campos de credenciamento
+
+    T->>APP: Pagamento — pagar 100 XRP
+    APP->>XRPL: LoanPay (LoanID, 100 XRP)
+    XRPL-->>APP: Pagamento confirmado
+    T->>APP: Consultar Empréstimo — conferir quitação
+    APP->>XRPL: Consultar Loan
+    XRPL-->>APP: Empréstimo quitado
+    T->>APP: Encerramento — excluir Loan quitado
+    APP->>XRPL: LoanDelete (LoanID)
+    XRPL-->>APP: Objeto Loan excluído
+    Note over APP,XRPL: A liquidez permanece no Vault, sem saque ao final

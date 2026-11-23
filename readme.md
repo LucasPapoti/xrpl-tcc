@@ -1,457 +1,417 @@
-# Implementação do XRPL Lending Protocol
+<div align="center" id="topo">
 
-### Configuração do Lending Protocol
+# <code><strong>PoC Pistis <br> XRP Ledger · Lending Protocol</strong></code>
 
-```mermaid
-sequenceDiagram
-    autonumber
+![Python](https://img.shields.io/badge/Python-3.13-blue?style=for-the-badge&logo=python)
+![Docker Compose](https://img.shields.io/badge/Docker_Compose-v2-2496ED?style=for-the-badge&logo=docker)
+![xrpl-py](https://img.shields.io/badge/xrpl--py-5.0.0-23292F?style=for-the-badge)
+![Status](https://img.shields.io/badge/Status-PoC_local-yellow?style=for-the-badge)
 
-    participant LB as Loan Broker
-    participant XRPL as XRP Ledger
+</div>
 
-    LB->>LB: Definir critérios de elegibilidade<br/>(rules.json)
-    LB->>XRPL: PermissionedDomainSet<br/>(Depositor Domain: critérios do Depositante)
-    XRPL-->>LB: DomainID
+Implementação local da Prova de Conceito (PoC) do Pistis. 
 
-    Note over LB,XRPL: Extensão protocolar proposta
-    LB->>XRPL: PermissionedDomainSet<br/>(Borrower Domain: critérios do Tomador)
-    XRPL-->>LB: BorrowerDomainID
+Protótipo com Vault privado e políticas independentes para Depositantes e Tomadores. A extensão `PistisLending` associa `BorrowerDomainID` ao Vault, valida o credenciamento do Tomador em `LoanSet` e registra `CredentialIssuer` e `CredentialType` no Loan.
 
-    LB->>XRPL: VaultCreate<br/>(DomainID, BorrowerDomainID, tfVaultPrivate)
-    XRPL-->>LB: VaultID
+A aplicação organiza quatro papéis: Loan Broker, Depositante, Tomador e Emissor de Credenciais. Solicitações de credencial e propostas circulam localmente; emissão, aceite, depósitos e empréstimos são processados pelo ledger.
 
-    LB->>XRPL: LoanBrokerSet(VaultID)
-    XRPL-->>LB: LoanBrokerID
+---
+
+# 📑 Índice
+
+- [📁 Estrutura do Projeto](#-estrutura-do-projeto)
+- [🧬 Dependências do Projeto](#-dependências-do-projeto)
+- [🚀 Instalação](#-instalação)
+- [▶ Como Executar](#-como-executar)
+- [🖥 Interface](#-interface)
+- [🧪 Exemplos de Uso](#-exemplos-de-uso)
+- [🔬 Testes Standalone](#-testes-standalone)
+- [📄 Código-fonte](#-código-fonte)
+
+---
+
+# 📁 Estrutura do Projeto
+
+```text
+xrpl-tcc/
+├── docker/                        # Execução da chain pela imagem pronta do GHCR
+│   ├── compose.yaml               # Nó XRPL e avanço automático dos ledgers
+│   └── xrpld.cfg                  # Portas, persistência e amendments locais
+├── src/
+│   ├── pistis/
+│   │   ├── application/           # Operações por papel
+│   │   │   ├── loan_broker/       # Políticas, domínios, Vault e originação
+│   │   │   ├── depositor/         # Credenciamento e liquidez
+│   │   │   ├── borrower/          # Credenciamento, originação e pagamento
+│   │   │   └── credential_issuer/ # Pedidos, emissão e revogação
+│   │   ├── infrastructure/        # Configuração, assinatura, RPC, persistência e logs
+│   │   └── web/                   # API local, rotas, templates, CSS e JavaScript
+│   └── xrpl/extensions/           # Campos de Pistis no codec do xrpl-py
+├── tests/
+│   ├── loan_broker/               # Scripts standalone do Loan Broker
+│   ├── depositante/               # Scripts standalone do Depositante
+│   ├── tomador/                   # Scripts standalone do Tomador
+│   ├── emissor_de_credenciais/    # Scripts standalone do Emissor
+│   ├── utils/                     # RPC, assinatura, estado, regras e logs dos testes
+│   └── integration/               # Verificações offline e teste de navegador
+└── requirements.txt               # Dependências Python
 ```
 
-### Autorização do Depositante
 
-```mermaid
-sequenceDiagram
-    autonumber
+[⬆ Voltar ao topo](#topo)
 
-    participant EC as Emissor de Credenciais
-    participant D as Depositante
-    participant XRPL as XRP Ledger
+---
 
-    EC->>XRPL: CredentialCreate<br/>(Subject, CredentialType)
-    XRPL-->>EC: CredentialID
+# 🧬 Dependências do projeto
 
-    D->>XRPL: CredentialAccept<br/>(Issuer, CredentialType)
-    XRPL-->>D: Credential aceita
+| Dependência | Uso |
+|---|---|
+| [xrpl-module](https://github.com/brunolima2696/xrpl-module) | Fork do `rippled` com a extensão `PistisLending` |
+| [Python 3.13](https://www.python.org/) | Execução da aplicação e dos testes da PoC. |
 
-    D->>XRPL: VaultDeposit(VaultID, Amount)
-    XRPL->>XRPL: Consultar DomainID do Vault
-    XRPL->>XRPL: Consultar critérios do Permissioned Domain
-    XRPL->>XRPL: Validar Issuer, CredentialType,<br/>aceite, expiração e revogação
+As versões das bibliotecas Python estão fixadas em [requirements.txt](requirements.txt). A interface usa o servidor HTTP da biblioteca padrão, HTML, CSS e JavaScript; `requests` realiza as chamadas JSON-RPC e `python-dotenv` carrega o `.env`.
 
-    alt Credential válida
-        XRPL-->>D: Depósito aceito
-    else Credential inválida
-        XRPL-->>D: Depósito recusado
-    end
+O Compose em `docker/` baixa uma imagem publicada pelo build do GitHub Actions no GHCR. Não é necessário compilar o `rippled` localmente. 
+
+As extensões são documentadas no [repositório do fork](https://github.com/brunolima2696/xrpl-module).
+
+[⬆ Voltar ao topo](#topo)
+
+---
+
+# 🚀 Instalação
+
+## Pré-requisitos
+
+- Docker com Docker Compose v2; no Windows, Docker Desktop com containers Linux.
+- Python 3.13, utilizado na validação do protótipo.
+- Git; os comandos abaixo usam Bash, inclusive Git Bash no Windows.
+
+## Clonar e instalar
+
+```bash
+git clone https://github.com/brunolima2696/xrpl-tcc
+cd xrpl-tcc
+python -m venv .venv
 ```
 
-### Autorização do Tomador
+Ative o ambiente:
 
-```mermaid
-sequenceDiagram
-    autonumber
+```bash
+# Git Bash no Windows
+source .venv/Scripts/activate
 
-    participant EC as Emissor de Credenciais
-    participant T as Tomador
-    participant LB as Loan Broker
-    participant XRPL as XRP Ledger
-
-    EC->>XRPL: CredentialCreate<br/>(Subject, CredentialType)
-    XRPL-->>EC: CredentialID
-
-    T->>XRPL: CredentialAccept<br/>(Issuer, CredentialType)
-    XRPL-->>T: Credential aceita
-
-    T->>LB: Solicitar empréstimo
-    LB->>LB: Realizar underwriting off-chain
-    LB->>LB: Preparar e assinar<br/>LoanSet(VaultID, LoanBrokerID, termos)
-    LB-->>T: LoanSet parcialmente assinado
-
-    T->>T: Validar termos e assinar
-    T->>XRPL: Submeter LoanSet
-
-    Note over T,XRPL: Extensão protocolar proposta
-    
-    XRPL->>XRPL: Consultar BorrowerDomainID do Vault
-    XRPL->>XRPL: Consultar critérios do Permissioned Domain
-    XRPL->>XRPL: Validar Issuer, CredentialType,<br/>aceite, expiração e revogação
-
-    alt Credential válida
-        XRPL-->>T: Empréstimo criado e fundos liberados
-        T->>XRPL: LoanPay(LoanID, Amount)
-        XRPL-->>T: Pagamento confirmado
-        T->>XRPL: LoanDelete(LoanID)
-        XRPL-->>T: Empréstimo encerrado
-    else Credential inválida
-        XRPL-->>T: LoanSet recusado
-    end
+# Linux/macOS
+source .venv/bin/activate
 ```
 
-## Loan Broker
-
-### Criação do Permissioned Domain
-
-```
-python loan_broker/create_permissioned_domain.py
+```bash
+python -m pip install -r requirements.txt
 ```
 
-### Criação do Private Vault associado ao DomainID
+O desenvolvimento e o build do protocolo ficam no repositório externo `xrpl-module`; este projeto usa apenas a imagem pronta.
 
-```
-python loan_broker/create_private_vault.py
-```
+## Configurar o .env
 
-### Definição do Loan Broker associado ao Vault:
+Crie ou ajuste o `.env` na raiz. O projeto disponibiliza um conjunto de contas para cada role, já configurado no `.env.example`. 
 
-```
-python loan_broker/set_permissioned_loan_broker.py
-```
-
-## Issuer
-
-### Emissão da credential associada ao Depositor:
-
-```
-python credential_issuer/issue_credential.py depositor
-```
-
-## Depositor
-
-### Aceitação da credential emitida pelo Issuer:
-
-```
-python depositor/accept_credential.py
-```
-
-### Adição de liquidez ao Vault:
-
-```
-python depositor/deposit_to_private_vault.py
-```
-
-## Issuer
-
-### Emissão da credential associada ao Borrower: 
-
-```
-python credential_issuer/issue_credential.py borrower
-```
-
-## Borrower:
-
-### Aceitação da credential emitida pelo Issuer:
-
-```
-python borrower/accept_credential.py
-```
-
-## Loan Broker:
-
-### Preparação do empréstimo e validação da credential:
-
-```
-python loan_broker/prepare_loan.py
-```
-
-## Borrower:
-
-### Assinatura e submissão do empréstimo:
-
-```
-python borrower/sign_submit_loan.py
-```
-
-### Quitação do empréstimo:
-
-```
-python borrower/pay_loan.py
-```
-
-### Remoção do empréstimo finalizado:
-
-```
-python borrower/delete_loan.py
-```
-
-# XRPL
-
-Implementação das roles de Holder, Issuer e Verifier no ledger XRPL.
-
-# Como utilizar?
-
->Ambiente Virtual (Opcional)
-><details>
-><summary> Windows: </summary>
->
->### Criando o ambiente virtual
->
->```
->python -m venv .venv
->```
->
->### Inicializando o ambiente virtual
->
->```
->source .venv/Scripts/activate
->```
->
-></details>
-
-## Instalando dependências
-```
-pip install -r requirements.txt
-```
-
-## Definindo variáveis de ambiente
-```
+```bash
 cp .env.example .env
 ```
 
-## Inicialização do container IPFS
-```
-docker compose -f ipfs/docker-compose.yaml up -d
-```
-
-><details>
-><summary>Testando o container (Opcional)</summary>
->
->```
->curl -X POST http://127.0.0.1:5001/api/v0/version
->```
->
-></details>
-
-## Inicializando a Interface Visual
-Acessível em `127.0.0.1:8080` ou `localhost:8080`. A porta pode ser alterada pela variável `GUI_PORT` no arquivo `.env`
-```
-python gui/ui.py
-```
+Não use as contas disponibilizadas pelo projeto em redes públicas.
 
 
-## Diagrama de fluxo das operações
+Os caminhos relativos partem da raiz do projeto. As portas do nó são definidas no Compose e no `xrpld.cfg`. Mudar somente o `.env` não altera essas portas.
 
-```mermaid
-flowchart LR
-  subgraph ISSUER["Universidade (Issuer)"]
-    I1["Create DID Document <br/>"] --> I2["Create Verifiable Credential<br/>"]
-    
-  end
+[⬆ Voltar ao topo](#topo)
 
-  subgraph HOLDER["Aluno (Holder)"]
-    H1["Create DID Document <br/>"] --> H2["Accept XRPL Credential<br/>"]
-    H2 --> H3["Create Verifiable Presentation<br/>"]
-  end
+---
 
-  subgraph VERIFIER["Verificador (Verifier)"]
-    V1["Load Verifiable Presentation"] --> V2["Verify EdDSA Signature<br/>"]
-    V2 --> V3["Verify XRPL Credential<br/>"]
-    V4["Load Verifiable Credential<br/>(OPTIONAL)"] --> V2["Verify EdDSA Signature<br/>"]
-  end
+# ▶ Como Executar
 
-  subgraph XRPL["XRPL Ledger"]
-    L1[("DID Issuer")]
-    L2[("DID Holder")]
-    L3[("Credential")]
-  end
+Execute os comandos a partir da raiz `xrpl-tcc`.
 
-  subgraph IPFS["IPFS"]
-    P1[("issuer_did.json")]
-    P2[("diploma_vc.json")]
-    P3[("holder_did.json")]
-  end
+## 1. Iniciar a chain
 
-  I1 -->|Set DID to XRPL| L1
-  H1 -.-> L2
-  H2 -.-> L3
-  I2 -.-> V4
 
-  I1 -->|upload issuer DID to IPFS| P1
-  I2 -->|upload Verifiable Credential to IPFS| P2
-  H1 -->|upload holder DID to IPFS| P3
-
-  P1 -->|"download issuer_did <br/> (optional)"| V2
-  P3 -->|download holder_did| V2
-
-  H3 --> V1
-  V2 -.-> L2
-  V3 -.-> L3
-
+```bash
+docker compose -f docker/compose.yaml up -d --no-build
+docker compose -f docker/compose.yaml ps
 ```
 
-## Diagrama de Sequência das operações
-```mermaid
-sequenceDiagram
-  autonumber
-  participant Issuer as Universidade (Issuer)
-  participant Holder as Aluno (Holder)
-  participant Verifier as Verificador (Verifier)
-  participant XRPL as XRPL Ledger
-  participant IPFS as IPFS
+| Serviço | Função |
+|---|---|
+| `xrpld-local` | Executa o nó standalone com a extensão Pistis |
+| `xrpld-ledger-closer` | Fecha os ledgers automaticamente, permitindo validar as transações |
 
-  Issuer->>Issuer: Define local DID Data
-  Issuer->>IPFS: Upload issuer_did.json
-  Issuer->>XRPL: Create XRPL DID Document
+Confira o nó:
 
-  Holder->>Holder: Define local DID Data
-  Holder->>IPFS: Upload holder_did.json
-  Holder->>XRPL: Create XRPL DID Document
-
-  Issuer->>Issuer: Create Verifiable Credential
-  Issuer->>IPFS: Upload diploma_vc.json
-  Issuer->>XRPL: Issue Credential to XRPL
-
-  Holder->>XRPL: Accept XRPL Credential
-  XRPL-->>Holder: Credential accepted
-
-  Holder->>Holder: Create Verifiable Presentation
-  Holder->>Verifier: Load Verifiable Presentation
-
-  Verifier->>XRPL: check holder XRPL DID for IPFS CID
-  XRPL-->>Verifier: IPFS CID for holder DID 
-  Verifier->>IPFS: Download holder_did.json
-  IPFS-->>Verifier: holder DID
-
-  Verifier->>Verifier: Verify EdDSA Signature
-
-  Verifier->>XRPL: Verify XRPL Credential
-  XRPL-->>Verifier: Credential validation result
-
-  opt Optional Verification
-      Issuer->>Verifier: Load Verifiable Credential
-      Verifier->>XRPL: check issuer XRPL DID for IPFS CID
-      XRPL-->>Verifier: IPFS CID for issuer DID
-      Verifier->>IPFS: Download issuer_did.json
-      IPFS-->>Verifier: issuer DID
-      Verifier->>Verifier: Verify EdDSA Signature
-
-  end
-
-
+```bash
+docker exec xrpld-local /usr/local/bin/xrpld \
+  server_info --conf=/etc/xrpld/xrpld.cfg
 ```
 
-## Execução das roles
+Aguarde o estado `full` e os dois serviços em execução. A seção `[features]` de `docker/xrpld.cfg` habilita localmente `PistisLending` e suas dependências. O entrypoint já está incluído na imagem; não é necessário um Dockerfile local.
 
-### Issuer (Universidade)
 
-#### 1. Definir documento DID local
-Define dados locais do DID `issuer_did.json` em `issuer/documents/` e faz upload para IPFS.
-```
-python issuer/define_local_did_data.py
-```
+| Interface | Endereço |
+|---|---|
+| JSON-RPC público local | `http://127.0.0.1:5005` |
+| JSON-RPC administrativo | `127.0.0.1:5006`, somente dentro do container |
+| Interface Pistis | `http://localhost:8080/poc-pistis/`, com `GUI_PORT=8080` |
 
-#### 2. Criar documento DID no XRPL ledger 
+## 2. Preparar e financiar as contas
 
-```
-python issuer/xrpl_did/create_did_document.py
-```
+Com as quatro seeds configuradas no `.env`, execute:
 
-#### 3. Criar Verifiable Credential (VC)
-Cria documento `diploma_verifiable_credential.json` em `issuer/documents/` e faz upload para IPFS.
-
-```
-python issuer/create_verifiable_credential.py
+```bash
+python -m tests.loan_broker.fund_account
+python -m tests.emissor_de_credenciais.fund_account
+python -m tests.depositante.fund_account
+python -m tests.tomador.fund_account
 ```
 
-#### 4. Criar objeto Credential no XRPL ledger
+Cada script transfere **10.000 XRP** da genesis para o respectivo papel. Aguarde `tesSUCCESS` em cada operação. Se as contas já estiverem financiadas, repetir esta etapa envia novamente o saldo.
 
-```
-python issuer/xrpl_credential/issue_credential.py
-```
+## 3. Iniciar a interface
 
->[!Note]
->1. e 3. retornam CID do documento, por exemplo ```CID: QmU6ua7J66nUqvLyCN2iERLyNCs9M2C8hZwS9AhFo3fQuW``` e salvam no arquivo de logs em ```issuer/logs/logfile.jsonl``` 
-
-><details>
-><summary>Consultar/Deletar DID (Opcional)</summary>
->   
-> 1. Consultar (Retorna objeto DID do ledger) 
->
->```
->python issuer/xrpl_did/check_did.py
->```
->
-> 2. Deletar (Exclui objeto DID do ledger) 
->
->```
->python issuer/xrpl_did/delete_did.py
->```
->
-></details>
-
-### Holder (Aluno)
-
-#### 5. Definir documento DID local
-Define dados locais do DID `holder_did.json` em `holder/documents/` e faz upload para IPFS
-```
-python holder/define_local_did_data.py
+```bash
+python -m src.pistis.web.app
 ```
 
-#### 6. Criar documento DID no XRPL ledger
-```
-python holder/xrpl_did/create_did_document.py
-```
+Abra <http://localhost:8080/poc-pistis/>. A porta vem de `GUI_PORT` e pode ser substituída com a flag `--port <numero_da_porta>`.
 
-#### 7. Aceitar credencial XRPL
+As seeds permanecem no servidor local. Os papéis representam contas configuradas, não sessões autenticadas de usuários. 
 
-  >[!Warning]
-  > Credencial deve ter sido emitida pelo Issuer antes de poder ser aceita.
-```
-python holder/xrpl_credential/accept_credential.py
-```
+## Encerrar e persistir
 
-#### 8. Criar Verifiable Presentation (VP)
-Cria documento `diploma_verifiable_presentation.json` em `holder/documents/`
-  >[!Warning]
-  > Credencial deve ter sido emitida pelo Issuer antes de poder ser referenciada na VP.
-```
-python holder/create_verifiable_presentation.py
+Encerre a interface com `Ctrl+C`. Para parar a chain:
+
+```bash
+docker compose -f docker/compose.yaml down
 ```
 
-><details>
-><summary>Consultar/Deletar DID (Opcional)</summary>
->   
-> 1. Consultar (Retorna objeto DID do ledger) 
->
->```
->python holder/xrpl_did/check_did.py
->```
->
-> 2. Deletar (Exclui objeto DID do ledger) 
->
->```
->python holder/xrpl_did/delete_did.py
->```
->
-></details>
+Os volumes nomeados `xrpl-local_xrpld-data` e `xrpl-local_xrpld-logs` preservam o ledger e os logs do nó. Não use `down -v` para uma parada comum.
 
-### Verifier
+| Arquivo | Conteúdo |
+|---|---|
+| `src/pistis/application/state.json` | IDs usados pela interface, conforme `STATE_FILE_PATH` |
+| `proposals.jsonl`, ao lado do estado da aplicação | Propostas abertas, aceitas e descartadas |
+| `src/pistis/application/credential_issuer/pending.jsonl` | Pedidos de credencial e situação da emissão |
+| `tests/state.json` | IDs dos scripts standalone, conforme `STATE_TEST_FILE_PATH` |
+| `tests/pending_loan_set.json` | `LoanSet` parcialmente assinado pelos scripts |
+| `logfile.jsonl` em cada pasta de papel | Registros das operações da interface ou dos testes |
 
-#### 9. Verificar a validade da assinatura EdDSA da VP
-  >[!Warning]
-  > VP deve ter sido criada pelo Holder (5) para ser verificada.
-   ```
-   python verifier/verify_vp_signature.py
-   ```
-#### 10. Verificar a validade da credencial XRPL
-  >[!Warning]
-  > Credencial deve ter sido emitida pelo Issuer e aceita pelo Holder.
-   ```
-   python verifier/verify_xrpl_credential.py
-   ```
+Esses arquivos são gerados durante o uso. Preservar os volumes do Docker não substitui a preservação dos arquivos locais de estado, pedidos e propostas.
 
-><details>
-><summary>Verificar a validade da assinatura EdDSA da VC (Opcional)</summary>
->    
->
->```
->python verifier/verify_vc_signature.py
->```
->
-></details>
+[⬆ Voltar ao topo](#topo)
+
+---
+
+# 🖥 Interface
+
+A página inicial permite escolher o papel. Todas as áreas oferecem **Atualizar contexto** para recarregar IDs e regras. Ao abrir **Logs**, o `logfile.jsonl` da interface é carregado automaticamente para o papel atual.
+
+## Páginas gerais
+
+| Página | Função |
+|---|---|
+| **Visão geral** | Acesso às áreas dos quatro papéis. |
+| **Visão do Fluxo** | Exibe os três diagramas do fluxo pela interface. |
+| **Documentação** | Exibe o README do projeto. |
+
+
+## Loan Broker
+
+Rota: `/poc-pistis/loan-broker`.
+
+| Tela | Operações |
+|---|---|
+| **Política** | Adicionar/remover emissores, editar os tipos de Depositantes e Tomadores e salvar o `rules.json` da aplicação. |
+| **Domínios** | Criar o domínio do Depositante ou do Tomador, escolhendo na janela de seleção de 1 a 10 pares emissor/tipo do catálogo. |
+| **Vault** | Criar o Vault privado com `DomainID`, `BorrowerDomainID` e limite em XRP. |
+| **Loan Broker** | Registrar o Loan Broker associado ao Vault e definir seu limite total de crédito. |
+| **Cobertura** | Depositar ou retirar cobertura de primeiras perdas. |
+| **Originação** | Criar e assinar uma proposta; consultar propostas recebidas/enviadas, aceitar uma recebida ou descartar uma enviada. |
+| **Consulta** | Consultar os objetos Vault e Domain no ledger. |
+| **Exclusão** | Excluir Loan Broker, Vault ou domínio selecionado. |
+| **Logs** | Carregar os registros das operações deste papel na interface. |
+
+Salvar `rules.json` altera o catálogo local, não as regras dos domínios já criados.
+
+## Depositante
+
+Rota: `/poc-pistis/depositor`.
+
+| Tela | Operações |
+|---|---|
+| **Solicitar Credencial** | Informar Emissor e tipo; registrar um pedido local no `pending.jsonl` do Emissor. |
+| **Credenciais Pendentes** | Listar credenciais emitidas para a conta, ainda não aceitas e não expiradas; selecionar e aceitar uma delas. |
+| **Verificar Credenciais** | Listar as credenciais aceitas e não expiradas da conta no ledger. |
+| **Depósito** | Informar `VaultID` e valor em XRP; submeter `VaultDeposit`. |
+| **Saque** | Informar `VaultID` e valor em XRP; submeter `VaultWithdraw`. |
+| **Consultar Vault** | Resolver as regras dos dois domínios associados ao Vault no ledger. |
+| **Logs** | Carregar os registros das operações deste papel na interface. |
+
+## Tomador
+
+Rota: `/poc-pistis/borrower`.
+
+| Tela | Operações |
+|---|---|
+| **Solicitar Credencial** | Solicitar uma credencial específica a um Emissor. |
+| **Credenciais Pendentes** | Selecionar e aceitar uma credencial emitida para a conta. |
+| **Verificar Credenciais** | Listar as credenciais aceitas e não expiradas. |
+| **Originação** | Criar proposta para o Loan Broker ou consultar e aceitar uma proposta recebida; descartar uma proposta enviada. |
+| **Pagamento** | Informar `LoanID` e valor em XRP; submeter `LoanPay`. |
+| **Consultar Empréstimo** | Consultar o Loan, seus campos de credenciamento e o estado após pagamento. |
+| **Consultar Vault** | Consultar as regras de credenciamento associadas ao Vault. |
+| **Encerramento** | Excluir o objeto Loan quitado com `LoanDelete`. |
+| **Logs** | Carregar os registros das operações deste papel na interface. |
+
+Em **Criar Proposta**, informe os IDs, a contraparte, o valor, as parcelas, o intervalo em `DD:HH:MM` (dias, horas e minutos) e os juros. O intervalo é convertido automaticamente para segundos. O primeiro clique abre o formulário; **Preparar e assinar proposta** registra a proposta local. Em **Consultar Propostas**, a contraparte revisa os termos e aceita, adicionando sua assinatura e submetendo `LoanSet`.
+
+Cada conta pode iniciar uma proposta pendente por vez. Não execute outras transações dessa conta, inclusive por scripts, até o aceite ou descarte: a assinatura depende de sua sequência.
+
+## Emissor de Credenciais
+
+Rota: `/poc-pistis/credential-issuer`.
+
+| Tela | Operações |
+|---|---|
+| **Verificar Pedidos** | Listar pedidos pendentes destinados à conta do Emissor e selecionar um para emissão. |
+| **Emitir Credencial** | Conferir o pedido selecionado, informar expiração opcional e emitir `CredentialCreate`; após sucesso, marcar o pedido como `issued`. |
+| **Revogação** | Informar papel, conta e tipo; excluir a credencial com `CredentialDelete`. |
+| **Consulta** | Filtrar por Depositante ou Tomador e listar as credenciais emitidas para esse papel. |
+| **Logs** | Carregar os registros das operações deste papel na interface. |
+
+O pedido de credencial é local; a emissão cria o objeto no ledger, e o titular ainda precisa aceitá-lo. A expiração opcional é escolhida por data e hora no fuso local do navegador e convertida automaticamente para o formato XRPL. Deixar o campo vazio emite a credencial sem expiração.
+
+[⬆ Voltar ao topo](#topo)
+
+---
+
+# 🧪 Exemplos de Uso
+
+## Fluxo pela interface
+
+O fluxo compreende as três etapas do protocolo, documentadas pelos diagramas em `docs/diagrams`:
+
+
+[1. Configuração do Lending Protocol;](docs/diagrams/configuracao-lending-protocol.mermaid)
+
+[2. Autorização e Consulta do Depositante;](docs/diagrams/autorizacao-consulta-depositante.mermaid)
+
+[3. Autorização do Tomador e Ciclo do Empréstimo.](docs/diagrams/autorizacao-tomador-ciclo-emprestimo.mermaid)
+
+
+## Roteiro de execução
+
+Com a chain iniciada e as quatro contas financiadas:
+
+1. **Loan Broker → Política:** confira o endereço do Emissor e mantenha um tipo para cada papel; salve as regras.
+2. **Domínios:** crie o domínio do Depositante selecionando sua regra; repita para o Tomador.
+3. **Vault:** confira os IDs preenchidos e crie o Vault privado.
+4. **Loan Broker:** registre o Loan Broker; em **Cobertura**, deposite **1.000 XRP**.
+5. **Depositante → Solicitar Credencial:** solicite ao Emissor o tipo aceito pelo domínio do Depositante.
+6. **Tomador → Solicitar Credencial:** solicite o tipo aceito pelo domínio do Tomador.
+7. **Emissor → Verificar Pedidos:** selecione o pedido do Depositante e use-o na emissão; em **Emitir Credencial**, emita. Repita para o Tomador.
+8. **Depositante e Tomador → Credenciais Pendentes:** cada papel seleciona e aceita sua credencial.
+9. **Depositante → Depósito:** deposite **1.000 XRP** no Vault.
+10. **Loan Broker → Originação → Criar Proposta:** mantenha **100 XRP**, **uma parcela**, intervalo de **01:00:00** (1 dia) e **juros zero**; prepare e assine.
+11. **Tomador → Originação → Consultar Propostas:** selecione a proposta recebida, revise os termos e aceite.
+12. **Tomador → Consultar Empréstimo:** confira os dados do objeto Loan criado. Os campos `CredentialIssuer` e `CredentialType` podem ser vistos na consulta.
+13. **Pagamento:** pague **100 XRP**. Consulte novamente para conferir a quitação.
+14. **Encerramento:** exclua o Loan quitado. Mantenha a liquidez no Vault.
+
+Aguarde `tesSUCCESS` nas transações. Pedidos e preparação de propostas são locais; consultas não criam transações. Os logs ficam disponíveis na aba **Logs** de cada papel.
+
+Para testar a outra direção, o **Tomador** cria a proposta e o **Loan Broker** a consulta e aceita. O pagamento continua sendo responsabilidade do Tomador.
+
+
+[⬆ Voltar ao topo](#topo)
+
+---
+
+# 🔬 Testes Standalone
+
+## 1. Fluxo manual sobre a chain local
+
+Os scripts de `tests/` executam uma operação por módulo, sem depender da interface. Parâmetros ficam após os imports; `None` usa `.env`, regras e estado dos testes. Valores monetários dos scripts são em **drops**: `1000000` equivale a 1 XRP.
+
+Após o funding descrito acima, configure os objetos:
+
+```bash
+python -m tests.loan_broker.create_depositor_domain
+python -m tests.loan_broker.create_borrower_domain
+python -m tests.loan_broker.create_private_vault
+python -m tests.loan_broker.set_loan_broker
+python -m tests.loan_broker.deposit_cover
+```
+
+Em `tests/emissor_de_credenciais/issue_credential.py`, defina `ROLE = "depositante"`:
+
+```bash
+python -m tests.emissor_de_credenciais.issue_credential
+python -m tests.depositante.accept_credential
+```
+
+Altere para `ROLE = "tomador"` antes de executar:
+
+```bash
+python -m tests.emissor_de_credenciais.issue_credential
+python -m tests.tomador.accept_credential
+python -m tests.depositante.deposit
+```
+
+Prepare, submeta, pague e encerre:
+
+```bash
+python -m tests.loan_broker.prepare_loan
+python -m tests.tomador.sign_submit_loan
+python -m tests.tomador.consult_loan
+python -m tests.tomador.pay_loan
+python -m tests.tomador.consult_loan
+python -m tests.tomador.delete_loan
+```
+
+O empréstimo padrão é de **100 XRP**, em uma parcela, sem juros ou taxas contratuais; taxas de transação do ledger continuam sendo cobradas. A liquidez permanece no Vault.
+
+Os scripts emitem credenciais diretamente, sem pedidos em `pending.jsonl`, e criam domínios com os pares do arquivo definido em `LOAN_BROKER_TEST_RULES_PATH`. 
+
+### Operações adicionais
+
+`python -m tests.<pasta>.<script>`:
+
+| Pasta | Scripts |
+|---|---|
+| `loan_broker` | `consult_vault`, `set_borrower_domain`, `withdraw_cover`, `delete_loan_broker`, `delete_vault`, `delete_permissioned_domain` |
+| `depositante` | `consult_vault`, `withdraw` |
+| `emissor_de_credenciais` | `consult_credentials`, `revoke_credential` |
+
+A retirada de cobertura e a exclusão de objetos dependem das obrigações existentes. Não execute outra operação da conta do Loan Broker entre `prepare_loan` e `sign_submit_loan`.
+
+O prefixo de contraparte padrão é `53545800`. Se `fixCleanup3_4_0` estiver ativo, use `43505400` em `tests/tomador/sign_submit_loan.py` e em `PISTIS_COUNTERPARTY_PREFIX` para a interface. A correção diferencia a assinatura principal da assinatura da contraparte, impedindo que uma seja reutilizada no papel da outra.
+
+Veja [tests/README.md](tests/README.md) para o roteiro comentado e os parâmetros dos scripts.
+
+## 2. Testes de integração offline
+
+```bash
+python -m unittest tests.integration.test_web_application -v
+```
+
+Verifica os casos de uso, API HTTP, serialização, logs, pedidos, seleção de regras, consultas e originação nos dois sentidos. Usa ledger simulado e arquivos temporários: não precisa da chain iniciada e não altera o estado operacional.
+
+
+[⬆ Voltar ao topo](#topo)
+
+---
+
+# 📄 Código-fonte
+
+- [Projeto Pistis / xrpl-tcc](https://github.com/brunolima2696/xrpl-tcc)
+- [Fork do rippled / xrpl-module](https://github.com/brunolima2696/xrpl-module)
+
+[⬆ Voltar ao topo](#topo)

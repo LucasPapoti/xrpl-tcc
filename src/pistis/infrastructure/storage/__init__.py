@@ -1,0 +1,1 @@
+"""Local application state persistence."""

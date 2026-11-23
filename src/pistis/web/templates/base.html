@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>$title · Pistis</title>
+  <script src="/poc-pistis/static/theme.js"></script>
+  <link rel="stylesheet" href="/poc-pistis/static/style.css">
+  <link rel="stylesheet" href="/poc-pistis/static/theme.css">
+  <script src="/poc-pistis/static/app.js" defer></script>
+  $scripts
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/poc-pistis/"><span class="brand-mark">P</span>Pistis<span class="brand-dot">.</span></a>
+    <div class="nav-label">PROVA DE CONCEITO</div>
+    <nav aria-label="Navegação principal">$navigation</nav>
+  </aside>
+  <div class="workspace">
+    <header class="topbar"><span>Framework de crédito institucional</span>
+      <button type="button" class="button theme-toggle" id="theme-toggle" aria-label="Alternar modo escuro" aria-pressed="false">Modo escuro</button>
+    </header>
+    <main class="$main_class">$content</main>
+    <footer>Pistis · PoC local</footer>
+  </div>
+  <dialog id="operation-dialog" aria-labelledby="dialog-title">
+    <h2 id="dialog-title">Operação</h2>
+    <p id="dialog-message" role="status" aria-live="polite"></p>
+    <pre id="dialog-result"></pre>
+    <div id="dialog-content"></div>
+    <button class="button primary" id="close-dialog">Fechar</button>
+  </dialog>
+</body>
+</html>

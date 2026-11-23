@@ -1,0 +1,1 @@
+"""Depositor application operations."""

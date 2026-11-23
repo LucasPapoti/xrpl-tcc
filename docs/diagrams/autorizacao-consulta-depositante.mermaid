@@ -1,0 +1,28 @@
+sequenceDiagram
+    autonumber
+    participant D as Depositante
+    participant E as Emissor de Credenciais
+    participant APP as Aplicação Pistis
+    participant XRPL as XRP Ledger local
+
+    Note over D,XRPL: Vault privado e domínio do Depositante configurados
+    D->>APP: Solicitar Credencial (Emissor, tipo do Depositante)
+    Note over APP: Pedido local no pending.jsonl do Emissor
+    E->>APP: Verificar Pedidos — selecionar pedido e emitir
+    APP->>XRPL: CredentialCreate (Subject Depositante, CredentialType)
+    XRPL-->>APP: Credencial emitida
+    Note over APP: Pedido marcado como issued após sucesso
+    D->>APP: Credenciais Pendentes — selecionar e aceitar
+    APP->>XRPL: CredentialAccept pelo Depositante
+    XRPL-->>APP: Credencial aceita
+
+    D->>APP: Consultar Vault — informar VaultID
+    APP->>XRPL: Consultar Vault, emissão de cotas e domínios associados
+    XRPL-->>APP: DomainID, BorrowerDomainID e pares aceitos
+    APP-->>D: Regras de credenciamento do Vault
+
+    D->>APP: Depósito — fornecer 1.000 XRP ao Vault
+    APP->>XRPL: VaultDeposit (VaultID, 1.000 XRP)
+    XRPL->>XRPL: Verificar credenciamento do Depositante pelo DomainID
+    XRPL-->>APP: Depósito confirmado
+    APP-->>D: Liquidez depositada no Vault

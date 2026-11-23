@@ -1,0 +1,25 @@
+sequenceDiagram
+    autonumber
+    participant LB as Loan Broker
+    participant APP as Aplicação Pistis
+    participant XRPL as XRP Ledger local
+
+    Note over LB,XRPL: Chain iniciada e contas financiadas
+    LB->>APP: Política — salvar emissores e tipos de cada papel
+    Note over APP: Catálogo local em rules.json
+    LB->>APP: Domínios — selecionar regras do Depositante
+    APP->>XRPL: PermissionedDomainSet (regras selecionadas)
+    XRPL-->>APP: DomainID
+    LB->>APP: Domínios — selecionar regras do Tomador
+    APP->>XRPL: PermissionedDomainSet (regras selecionadas)
+    XRPL-->>APP: BorrowerDomainID
+    LB->>APP: Vault — criar Vault privado
+    APP->>XRPL: VaultCreate (DomainID, BorrowerDomainID)
+    XRPL-->>APP: VaultID
+    LB->>APP: Loan Broker — registrar
+    APP->>XRPL: LoanBrokerSet (VaultID)
+    XRPL-->>APP: LoanBrokerID
+    LB->>APP: Cobertura — depositar 1.000 XRP
+    APP->>XRPL: LoanBrokerCoverDeposit (LoanBrokerID, 1.000 XRP)
+    XRPL-->>APP: Cobertura depositada
+    Note over APP: IDs registrados no estado da aplicação

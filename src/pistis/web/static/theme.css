@@ -1,0 +1,75 @@
+:root {
+  color-scheme: light;
+  --surface: #fff;
+  --field: #fbfcfa;
+  --button-green: #25634f;
+  --button-green-hover: #1c4e3e;
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ink: #e7e7e7;
+  --muted: #ababab;
+  --green: #8fd1b4;
+  --line: #3b3b3b;
+  --paper: #181818;
+  --surface: #242424;
+  --field: #1d1d1d;
+}
+.theme-toggle {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+.topbar { gap: 16px; }
+.field-hint { color: var(--muted); font-size: 11px; font-weight: 400; }
+dialog {
+  background: var(--surface);
+  color: var(--ink);
+}
+:is(#dialog-result, #policy-summary, #proposal-summary) {
+  background: var(--paper);
+  color: var(--ink);
+}
+[data-theme="dark"] :is(.sidebar, .role-card, .panel, dialog) {
+  background: var(--surface);
+}
+[data-theme="dark"] :is(input, select, textarea) {
+  background: var(--field);
+  border-color: var(--line);
+  color: var(--ink);
+}
+[data-theme="dark"] :is(input, textarea)::placeholder { color: var(--muted); }
+[data-theme="dark"] input[readonly] { background: #303030; }
+[data-theme="dark"] nav a { color: var(--muted); }
+[data-theme="dark"] nav a:hover { background: #303030; }
+[data-theme="dark"] nav a[aria-current="page"] {
+  background: #353535;
+  color: var(--green);
+}
+[data-theme="dark"] :is(.role-number, .brand-dot) { color: var(--green); }
+[data-theme="dark"] .role-card:hover { border-color: #777; }
+[data-theme="dark"] :is(.badge, .notice, .neutral-tag) {
+  background: #303030;
+  color: var(--muted);
+  border-color: var(--line);
+}
+[data-theme="dark"] .brand-mark {
+  background: #2f775b;
+  color: #fff;
+}
+[data-theme="dark"] :is(input, select, textarea):focus { outline-color: var(--green); }
+[data-theme="dark"] dialog::backdrop { background: #0009; }
+
+/* One button palette across roles, dialogs, diagram controls and both themes. */
+:root button,
+:root button:is(.button, [role="tab"]) {
+  background: var(--button-green);
+  color: #fff;
+  border-color: var(--button-green);
+}
+:root button:hover,
+:root button:is(.button, [role="tab"]):hover {
+  background: var(--button-green-hover);
+  border-color: var(--button-green-hover);
+}
+.tabs button { border-radius: 7px 7px 0 0; }
+:root .tabs button[aria-selected="true"] { border-bottom-color: var(--green); }

@@ -1,9 +1,35 @@
 .env
 *.env
+.venv
+*.venv
 
 node_modules
 __pycache__
 *.pyc
+todo.txt 
 
-.venv
-*.venv
+
+# Arquivos de estado locais dos testes
+/tests/state.json
+/tests/pending_loan_set.json
+
+# Estado local da aplicação
+/src/pistis/application/state.json
+/src/pistis/application/pending_loan_set.json
+/src/pistis/application/proposals.jsonl
+/src/pistis/application/credential_issuer/pending.jsonl
+
+# Logs locais por papel
+/tests/*/logfile.jsonl
+/src/pistis/application/*/logfile.jsonl
+/src/pistis/web/logfile.jsonl
+
+
+# Arquivos de documentação locais
+/docs/latex
+/.vscode/
+
+# Implementação legado
+/ipfs/
+/verifier/
+/xrpl-module/

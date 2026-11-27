@@ -33,3 +33,9 @@ todo.txt
 /ipfs/
 /verifier/
 /xrpl-module/
+
+# Saida local do demo off-chain
+/tests/offchain/output/
+
+# Saida local da bateria de cenarios (T03)
+/tests/cenarios/output/

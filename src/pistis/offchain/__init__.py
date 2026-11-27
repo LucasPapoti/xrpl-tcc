@@ -1,0 +1,25 @@
+"""Camada off-chain SIMULADA do Pistis (DID, VC, VP e armazenamento cifrado).
+
+Tudo aqui roda localmente, sem nó XRPL:
+- o documento DID é gerado e resolvido de um registro JSON local; NÃO é um
+  objeto DID (XLS-40) no ledger, pois o amendment DID não está habilitado no
+  nó da PoC;
+- a prova das VCs/VPs é uma simplificação do DataIntegrityProof
+  eddsa-rdfc-2022 (Ed25519 sobre JSON canônico ordenado, sem canonicalização
+  RDF);
+- o armazenamento é local e endereçado por conteúdo (sha256 do texto cifrado)
+  e faz as vezes do IPFS; não é IPFS.
+"""
+
+from .did import Identity, LocalDIDRegistry, did_for
+from .storage import ContentStore, decrypt_from_holder, encrypt_for_holder
+from .vc import (
+    VerificationError, create_presentation, issue_credit_eligibility,
+    verify_presentation,
+)
+
+__all__ = [
+    "Identity", "LocalDIDRegistry", "did_for", "ContentStore",
+    "encrypt_for_holder", "decrypt_from_holder", "VerificationError",
+    "issue_credit_eligibility", "create_presentation", "verify_presentation",
+]

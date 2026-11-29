@@ -38,6 +38,7 @@ from src.pistis.offchain.did_xrpl import document_digest
 from src.pistis.offchain.ipfs import ipfs_up
 from src.pistis.offchain.storage import uri_hex
 from src.pistis.offchain.vc import xrpl_expiration
+from tests.offchain.apoio import METHODOLOGY, TrackingStore  # noqa: F401
 
 API = os.getenv("IPFS_API") or "http://127.0.0.1:5001"
 REQUIRE_IPFS = os.getenv("PISTIS_REQUIRE_IPFS") == "1"
@@ -45,19 +46,7 @@ REQUIRE_NODE = os.getenv("PISTIS_REQUIRE_NODE") == "1"
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}
 CREDENTIAL_TYPE = "PISTIS:CREDIT-ELIG:B:v1"
 DOMAIN = "loan-broker.pistis.example"
-# ``type`` do documento de metodologia (conteúdo) é distinto do tipo do *serviço* no DID
-# (``CreditMethodology``); os dois são tipos do projeto, fora do DID Spec Registries do W3C.
-METHODOLOGY = {
-    "type": "PistisCreditMethodology", "version": "1.0", "issuer": "Emissor fictício (PoC)",
-    "aviso": "Documento fictício para a prova de conceito; não é metodologia real.",
-    "classes": {
-        "A": "Risco baixo: alavancagem moderada, histórico sem atraso em 24 meses, "
-             "KYB/AML regular. Limite até 20 % do patrimônio líquido, prazo até 360 dias.",
-        "B": "Risco médio: histórico com atrasos curtos já regularizados, KYB/AML regular. "
-             "Limite até 10 % do patrimônio líquido, prazo até 180 dias.",
-    },
-    "reavaliacao": "A credencial expira em 180 dias; nova avaliação é exigida.",
-}
+# METHODOLOGY e TrackingStore estão em tests/offchain/apoio.py (N05).
 
 
 def claims(methodology_uri):
@@ -148,31 +137,6 @@ class MutableStore:
         if uri not in self.data:
             raise FileNotFoundError(uri)
         return self.data[uri]
-
-
-class TrackingStore:
-    """IpfsStore que registra os pins novos (para desfazê-los) e não mexe nos anteriores."""
-
-    def __init__(self, store):
-        self.store = store
-        self.created = []
-
-    def put(self, data):
-        cid = self.store._add(bytes(data), {"only-hash": "true", "pin": "false"})
-        already = self.store.is_pinned("ipfs://" + cid)
-        uri = self.store.put(data)
-        if not already and uri not in self.created:
-            self.created.append(uri)
-        return uri
-
-    def get(self, uri, **kw):
-        return self.store.get(uri, **kw)
-
-    def cleanup(self):
-        for uri in self.created:
-            if self.store.is_pinned(uri):
-                self.store.unpin(uri)
-        self.created.clear()
 
 
 # --- sem nó ---------------------------------------------------------------------------------
@@ -332,7 +296,7 @@ class DIDXrplSemNoTest(unittest.TestCase):
                                 dict(on_chain, Issuer=self.ow.address), now)
         # VC de um emissor sem DID no ledger: a chave não é resolvível
         self.registry.deactivate(self.iw)
-        with self.assertRaisesRegex(VerificationError, "assinatura"):
+        with self.assertRaisesRegex(VerificationError, "chave de verificação indisponível"):
             verify_presentation(vp, self.registry, "n-1", DOMAIN, on_chain, now)
 
     def test_presentation_mixing_networks_rejected(self):

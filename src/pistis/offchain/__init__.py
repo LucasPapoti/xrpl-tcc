@@ -14,13 +14,18 @@
 - o armazenamento padrão (``PISTIS_STORE=cas``) é local e endereçado por
   conteúdo (sha256 do texto cifrado) e faz as vezes do IPFS; com
   ``PISTIS_STORE=ipfs`` (N03) os documentos vão para um nó IPFS real
-  (kubo, ``IPFS_API``) pelo ``IpfsStore``, com a mesma interface put/get.
+  (kubo, ``IPFS_API``) pelo ``IpfsStore``, com a mesma interface put/get;
+- ``flow.py`` (N05) junta as peças no fluxo dos papéis: o Emissor publica o DID e
+  emite com ``URI``/``Expiration``, o Tomador publica o DID e gera a VP
+  (``domain`` = ``VaultID``) e o Loan Broker verifica a VP antes do ``LoanSet``
+  (verificação off-chain; a imposição é do ``PistisLending``).
 """
 
 from .did import Identity, LocalDIDRegistry, account_of, did_for, network_label, parse_did
 from .did_xrpl import (
     DIDIntegrityError, DIDNotFound, DIDPublishError, DIDResolutionError, RpcLedger,
-    XrplDIDRegistry, publish_methodology, resolve_methodology,
+    XrplDIDRegistry, digest_multibase, publish_methodology, resolve_methodology,
+    resolve_methodology_with_metadata,
 )
 from .ipfs import IpfsError, IpfsIntegrityError, IpfsStore, IpfsTimeout, IpfsUnavailable
 from .storage import ContentStore, decrypt_from_holder, encrypt_for_holder, make_store
@@ -39,5 +44,5 @@ __all__ = [
     "encrypt_for_holder", "decrypt_from_holder", "VerificationError",
     "issue_credit_eligibility", "create_presentation", "verify_presentation",
     "verify_presentation_on_ledger", "fetch_credential", "check_on_chain_credential",
-    "LSF_ACCEPTED",
+    "LSF_ACCEPTED", "digest_multibase", "resolve_methodology_with_metadata",
 ]

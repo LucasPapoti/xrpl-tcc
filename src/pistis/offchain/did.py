@@ -153,7 +153,14 @@ class Identity:
     def key_id(self):
         return f"{self.did}#chave-1"
 
-    def did_document(self, methodology=None):
+    def did_document(self, methodology=None, methodology_digest=None):
+        """Documento DID; ``methodology`` vira o serviço ``CreditMethodology``.
+
+        ``methodology_digest`` (N05) é o ``digestMultibase`` do documento de
+        metodologia (``did_xrpl.digest_multibase``), gravado no serviço para que a
+        metodologia tenha âncora própria, além do URI. Sem ele o documento é igual
+        ao da N04 (mesmos bytes, mesmos CIDs).
+        """
         vk = self.signing_key.verify_key
         x25519 = vk.to_curve25519_public_key().encode()
         doc = {
@@ -173,9 +180,11 @@ class Identity:
             "keyAgreement": [f"{self.did}#cifra-1"],
         }
         if methodology:
-            doc["service"] = [{"id": f"{self.did}#metodologia",
-                               "type": METHODOLOGY_SERVICE_TYPE,
-                               "serviceEndpoint": methodology}]
+            service = {"id": f"{self.did}#metodologia", "type": METHODOLOGY_SERVICE_TYPE,
+                       "serviceEndpoint": methodology}
+            if methodology_digest:
+                service["digestMultibase"] = methodology_digest
+            doc["service"] = [service]
         return doc
 
 

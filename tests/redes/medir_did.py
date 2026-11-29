@@ -44,7 +44,7 @@ from src.pistis.offchain.ipfs import DEFAULT_API
 from tests.cenarios import ambiente as A
 from tests.cenarios import ledger as L
 from tests.cenarios.desempenho import arred, estat, ic_diferenca
-from tests.offchain.test_did_xrpl import METHODOLOGY, TrackingStore
+from tests.offchain.apoio import METHODOLOGY, TrackingStore
 from tests.utils.common import JSON_RPC_URL, rpc
 
 LOCAL_HOSTS = {"127.0.0.1", "localhost", "::1"}

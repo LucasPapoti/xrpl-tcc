@@ -1,0 +1,11 @@
+{
+  "type": "PistisCreditMethodology",
+  "version": "1.0",
+  "issuer": "Emissor fictício (PoC)",
+  "aviso": "Documento fictício para a prova de conceito; não é metodologia real.",
+  "classes": {
+    "A": "Risco baixo: alavancagem moderada, histórico sem atraso em 24 meses, KYB/AML regular. Limite até 20 % do patrimônio líquido, prazo até 360 dias.",
+    "B": "Risco médio: histórico com atrasos curtos já regularizados, KYB/AML regular. Limite até 10 % do patrimônio líquido, prazo até 180 dias."
+  },
+  "reavaliacao": "A credencial expira em 180 dias; nova avaliação é exigida."
+}

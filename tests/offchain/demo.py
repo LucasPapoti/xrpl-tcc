@@ -23,7 +23,7 @@ CREDENTIAL_TYPE = "PISTIS:CREDIT-ELIG:B:v1"
 METHODOLOGY = "https://emissor.example/metodologia/credito-v3"
 CLAIMS = {"riskClass": "B",
           "recommendedLimit": {"value": "250000", "currency": "XRP"},
-          "maxTermDays": 360, "methodology": METHODOLOGY,
+          "maxTermDays": 180, "methodology": METHODOLOGY,
           "assessmentDate": "2026-11-20"}
 
 

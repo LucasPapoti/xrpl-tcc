@@ -65,11 +65,14 @@ class ContentStore:
         return data
 
 
-def make_store(root=None, env=None):
+def make_store(root=None, env=None, default_root=None, base_dir=None):
     """Escolhe o armazenamento pela variável ``PISTIS_STORE`` (lida de ``env`` ou do ambiente).
 
-    - ``cas`` (padrão): ``ContentStore(root)``; ``root`` vem do argumento ou de
-      ``PISTIS_CAS_ROOT``;
+    - ``cas`` (padrão): ``ContentStore(root)``; ``root`` vem do argumento, de
+      ``PISTIS_CAS_ROOT`` ou, por último, de ``default_root`` (padrão de quem chama:
+      scripts, aplicação). Sem nenhum dos três, ``ValueError``. Com ``base_dir``, um
+      caminho relativo é resolvido a partir dele (a raiz do projeto), e não do
+      diretório de execução (revisão N05, ponto 15);
     - ``ipfs``: ``IpfsStore(IPFS_API)``, com ``IPFS_API_TOKEN`` e ``IPFS_TIMEOUT``
       (segundos, padrão 30) opcionais. Com ``env=`` explícito, nada é lido de
       ``os.environ``.
@@ -84,9 +87,12 @@ def make_store(root=None, env=None):
     env = os.environ if env is None else env
     kind = (env.get("PISTIS_STORE") or "cas").strip().lower()
     if kind == "cas":
-        root = root or env.get("PISTIS_CAS_ROOT")
+        root = root or env.get("PISTIS_CAS_ROOT") or default_root
         if not root:
             raise ValueError("PISTIS_STORE=cas exige root (argumento ou PISTIS_CAS_ROOT)")
+        root = Path(root)
+        if base_dir is not None and not root.is_absolute():
+            root = Path(base_dir) / root
         return ContentStore(root)
     if kind == "ipfs":
         from .ipfs import DEFAULT_API, IpfsStore

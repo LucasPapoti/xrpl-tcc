@@ -55,6 +55,10 @@ def _verify(document, registry, purpose, controller):
         raise VerificationError("chave da prova não pertence ao DID esperado")
     try:
         key = registry.verify_key(method, purpose)
+    except Exception as exc:  # DID ausente/não resolvido ou chave fora do documento
+        raise VerificationError(f"chave de verificação indisponível ({method}): DID "
+                                "ausente, não resolvido ou sem essa chave") from exc
+    try:
         key.verify(_signing_input(document, proof), base58.b58decode(value[1:]))
     except Exception as exc:
         raise VerificationError(f"assinatura inválida ({method})") from exc
@@ -203,7 +207,8 @@ def fetch_credential(rpc, subject, issuer, credential_type_hex, ledger_index="va
             "close_time": int(ledger["close_time"])}
 
 
-def verify_presentation_on_ledger(vp, registry, challenge, domain, rpc, now=None):
+def verify_presentation_on_ledger(vp, registry, challenge, domain, rpc, now=None,
+                                  ledger_index="validated"):
     """``verify_presentation`` com a Credential buscada no ledger validado.
 
     Os campos usados para localizar a Credential (emissor, titular e tipo) vêm da
@@ -211,6 +216,8 @@ def verify_presentation_on_ledger(vp, registry, challenge, domain, rpc, now=None
     ``check_on_chain_credential`` e a VC pelas provas. A expiração é conferida contra
     o ``close_time`` desse ledger. Devolve o ``credentialSubject`` e o ledger usado
     (``ledger_index``/``ledger_hash``), para a trilha de auditoria (RNF03).
+    ``ledger_index`` fixo (N05) lê a Credential num ledger validado determinado; para
+    ler os DIDs no mesmo ledger, passe ``registry.at_ledger(ledger_index)``.
     """
     try:
         vc = (vp.get("verifiableCredential") or [None])[0]
@@ -219,7 +226,7 @@ def verify_presentation_on_ledger(vp, registry, challenge, domain, rpc, now=None
         ctype = vc["credentialStatus"]["credentialType"].encode().hex().upper()
     except (TypeError, KeyError, ValueError, AttributeError) as exc:
         raise VerificationError("VP sem VC utilizável para localizar a Credential") from exc
-    fetched = fetch_credential(rpc, subject, issuer, ctype)
+    fetched = fetch_credential(rpc, subject, issuer, ctype, ledger_index=ledger_index)
     credential_subject = verify_presentation(vp, registry, challenge, domain, fetched["node"],
                                              now=now, ledger_time=fetched["close_time"])
     return {"credentialSubject": credential_subject, "credential": fetched["node"],

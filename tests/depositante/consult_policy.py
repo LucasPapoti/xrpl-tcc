@@ -4,10 +4,12 @@ A partir apenas do VaultID, reconstitui com chamadas RPC públicas:
 1. o Vault, seu proprietário e o domínio de Tomadores (BorrowerDomainID);
 2. o domínio de Depositantes (DomainID das cotas, no MPTokenIssuance) e os pares
    aceitos de cada domínio, com o proprietário e a classe lida do tipo;
-3. DIDs dos Emissores e metodologias -- SOMENTE pelo registro local simulado da
-   camada off-chain (src/pistis/offchain); esta etapa ainda não vem do ledger
-   (o amendment DID (XLS-40) está habilitado no nó local desde a N01, mas a
-   integração dos DIDs on-chain é das tarefas N04/N05);
+3. DIDs dos Emissores e metodologias (N05): com um ``XrplDIDRegistry``, para cada
+   Emissor dos pares dos domínios, o objeto DID (XLS-40) é lido no ledger validado,
+   o documento DID é baixado pelo ``URI`` (IPFS) e conferido pelo ``Data`` (sha256),
+   e a metodologia do serviço ``CreditMethodology`` é baixada e conferida pelo
+   ``digestMultibase``. Com o caminho de um ``LocalDIDRegistry`` (camada simulada
+   da T05) a etapa continua só local;
 4. os empréstimos do(s) LoanBroker(s) do Vault, com o par registrado em cada um
    (CredentialIssuer/CredentialType);
 5. o histórico (account_tx) de PermissionedDomainSet/Delete dos proprietários
@@ -21,7 +23,9 @@ import json
 from tests.utils.common import load_state, logged_operation, rpc
 
 VAULT_ID = None
-DID_REGISTRY = None  # caminho do registro DID local (camada simulada), opcional
+# None: registro on-chain (XrplDIDRegistry) com o armazenamento de PISTIS_STORE;
+# caminho de arquivo: registro DID local simulado (T05); False: não consulta DIDs.
+DID_REGISTRY = None
 LEDGER_INDEX = "validated"
 HISTORY_TYPES = {"PermissionedDomainSet", "PermissionedDomainDelete",
                  "CredentialDelete", "LoanManage"}
@@ -109,9 +113,7 @@ def _domain(domain_id, ledger_index):
             "pares_aceitos": _pairs(node["AcceptedCredentials"])}
 
 
-def _dids(issuers, registry_path):
-    if not registry_path:
-        return {"fonte": "não consultado (sem registro DID)", "emissores": []}
+def _dids_local(issuers, registry_path):
     from src.pistis.offchain import LocalDIDRegistry, did_for
     registry = LocalDIDRegistry(registry_path)
     out = []
@@ -129,6 +131,64 @@ def _dids(issuers, registry_path):
                     "metodologia": services[0] if services else None})
     return {"fonte": "registro DID local simulado (T05); não é objeto DID XLS-40 no ledger",
             "emissores": out}
+
+
+def _dids_xrpl(issuers, registry, ledger_index):
+    from src.pistis.offchain import did_for, resolve_methodology_with_metadata
+    from src.pistis.offchain.did_xrpl import DIDNotFound, DIDResolutionError
+    pinned = registry.at_ledger(ledger_index) if ledger_index != "validated" else registry
+    out = []
+    for issuer in issuers:
+        did = did_for(issuer, registry.network)
+        item = {"Issuer": issuer, "did": did, "resolvido": False}
+        try:
+            res = pinned.resolve_with_metadata(did)
+        except DIDNotFound:
+            out.append({**item, "erro": "sem objeto DID no ledger"})
+            continue
+        except DIDResolutionError as exc:
+            out.append({**item, "erro": f"{type(exc).__name__}: {exc}"})
+            continue
+        document, meta = res["didDocument"], res["didDocumentMetadata"]
+        item.update(resolvido=True, objeto_DID=meta["ledgerObject"], uri=meta["uri"],
+                    sha256=meta["sha256"], ledger_index=meta["ledger_index"],
+                    assertionMethod=document.get("assertionMethod"), metodologia=None)
+        try:
+            m = resolve_methodology_with_metadata(pinned, did, document=document)
+            item.update(metodologia=m["uri"], metodologia_bytes=m["bytes"],
+                        metodologia_digestMultibase=m["digestMultibase"],
+                        metodologia_digest_conferido=m["digest_conferido"],
+                        metodologia_documento=m["document"])
+        except Exception as exc:  # noqa: BLE001
+            item["erro_metodologia"] = f"{type(exc).__name__}: {exc}"
+        out.append(item)
+    return {"fonte": "objetos DID (XLS-40) no ledger e documentos no armazenamento "
+                     f"({type(registry.store).__name__})", "rede": registry.network,
+            "emissores": out}
+
+
+def _dids(issuers, did_registry, ledger_index):
+    if did_registry is None or did_registry is False:
+        return {"fonte": "não consultado (sem registro DID)", "emissores": []}
+    if hasattr(did_registry, "resolve_with_metadata"):
+        return _dids_xrpl(issuers, did_registry, ledger_index)
+    return _dids_local(issuers, did_registry)
+
+
+def default_registry():
+    """``XrplDIDRegistry`` só de leitura, com o nó e o armazenamento do ``.env``.
+
+    O armazenamento é o dos scripts (``tests.utils.offchain.store``): no modo ``cas`` sem
+    ``PISTIS_CAS_ROOT``, a mesma pasta padrão em que o Emissor gravou (revisão N05, ponto 1).
+    """
+    from src.pistis.offchain import RpcLedger, XrplDIDRegistry
+    from src.pistis.offchain.did import network_from_server_info
+    from tests.utils.offchain import store
+
+    def no_send(tx, wallet, label):
+        raise RuntimeError("a consulta do Depositante não assina transações")
+    network = network_from_server_info(rpc("server_info")["info"])
+    return XrplDIDRegistry(RpcLedger(rpc, no_send), store(), network)
 
 
 def consult_policy(vault_id, did_registry=None, ledger_index=LEDGER_INDEX):
@@ -172,7 +232,7 @@ def consult_policy(vault_id, did_registry=None, ledger_index=LEDGER_INDEX):
                   "ShareMPTID": vault["ShareMPTID"]},
         "politica_tomadores": borrower_domain,
         "politica_depositantes": depositor_domain,
-        "dids_e_metodologias": _dids(issuers, did_registry),
+        "dids_e_metodologias": _dids(issuers, did_registry, ledger_index),
         "loan_brokers": [{"LoanBrokerID": b["index"], "Owner": b["Owner"],
                           "CoverAvailable": b.get("CoverAvailable"),
                           "DebtTotal": b.get("DebtTotal", "0")} for b in brokers],
@@ -183,7 +243,15 @@ def consult_policy(vault_id, did_registry=None, ledger_index=LEDGER_INDEX):
 
 @logged_operation("depositante", "consult_policy")
 def main():
-    result = consult_policy(VAULT_ID or load_state()["vault_id"], DID_REGISTRY)
+    registry, motivo = DID_REGISTRY, None
+    if registry is None:
+        try:
+            registry = default_registry()
+        except Exception as exc:  # noqa: BLE001 -- sem registro, a consulta segue sem DIDs
+            registry, motivo = False, f"{type(exc).__name__}: {exc}"
+    result = consult_policy(VAULT_ID or load_state()["vault_id"], registry)
+    if motivo:
+        result["dids_e_metodologias"]["fonte"] = f"DIDs não consultados: {motivo}"
     print(json.dumps(result, indent=2, ensure_ascii=False))
 
 

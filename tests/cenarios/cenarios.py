@@ -1,29 +1,39 @@
-"""Cenários A01–A07, C01–C10, linha de base (BL-C01–BL-C07), extras (X01, X02) e P01–P03.
+"""Cenários A01–A07, C01–C10, linha de base (BL-C01–BL-C07), extras (X01, X02) e P01–P06.
 
 Cada função recebe o contexto da execução e devolve um registro (dict). Para cada
 rejeição há um controle pareado aceito: mesma transação (mesmo Vault, Loan Broker e
 termos), com a condição examinada restaurada.
+
+Camada off-chain (N05): o contexto traz o ``XrplDIDRegistry`` (DIDs no ledger, XLS-40)
+e o armazenamento escolhido por ``PISTIS_STORE`` (``ipfs``: kubo; ``cas``: armazenamento
+local endereçado por conteúdo, modo compatível). A01, A04 e P02–P06 usam os DIDs
+on-chain; A04, P02 e P03 só ficam completos (não parciais) com ``PISTIS_STORE=ipfs``.
 """
 
+import json
 import secrets
 import subprocess
 import sys
 import traceback
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 
 from nacl.exceptions import CryptoError
 
 from src.pistis.offchain import (
-    ContentStore, Identity, LocalDIDRegistry, create_presentation,
-    decrypt_from_holder, encrypt_for_holder, issue_credit_eligibility,
-    verify_presentation, verify_presentation_on_ledger,
+    DIDNotFound, DIDResolutionError, Identity, RpcLedger, XrplDIDRegistry,
+    create_presentation, decrypt_from_holder,
+)
+from src.pistis.offchain.flow import (
+    broker_check, ensure_did, ensure_issuer_did, holder_presentation, new_challenge,
+    prepare_issuance, read_credential,
 )
 from src.pistis.offchain.storage import uri_hex
-from src.pistis.offchain.vc import xrpl_expiration
+from src.pistis.offchain.vc import canonical, xrpl_expiration
 from tests.cenarios import ambiente as A
 from tests.cenarios import ledger as L
 from tests.depositante.consult_policy import consult_policy
+from tests.offchain.apoio import METHODOLOGY as METHODOLOGY_DOC, methodology_variant
 from tests.offchain.demo import CLAIMS, METHODOLOGY
 from tests.utils.common import PROJECT_DIR, text_hex
 
@@ -407,55 +417,143 @@ def c10(ctx):
     return finalizar(reg, all(i["conforme"] for i in sub))
 
 
+# --- camada off-chain (N05): DID on-chain e armazenamento -----------------------------------
+
+def _completo(ctx):
+    """DID on-chain e documentos no IPFS real; com PISTIS_STORE=cas o armazenamento é simulado."""
+    return ctx.get("modo_offchain") == "ipfs"
+
+
+def _ident(ctx, conta):
+    return Identity.from_seed(conta.seed, ctx["network"])
+
+
+def _did(ctx, reg, conta, metodologia=None, rotulo=None):
+    """Garante o DID da conta (com metodologia, para o Emissor) e registra o DIDSet."""
+    ident = _ident(ctx, conta)
+    if conta not in ctx["contas_did"]:  # antes do DIDSet: um envio incerto também é limpo
+        ctx["contas_did"].append(conta)
+    if metodologia is not None:
+        out = ensure_issuer_did(ctx["registry"], ident, conta.wallet, metodologia)
+    else:
+        out = ensure_did(ctx["registry"], ident, conta.wallet)
+    if out.get("hash"):
+        log(reg, {"label": f"DIDSet ({rotulo or conta.papel})", "tx_type": "DIDSet",
+                  "account": conta.address, "hash": out["hash"],
+                  "ledger_index": out["ledger_index"], "result": out["result"],
+                  "included": True, "validated": True, "fee_drops": out.get("fee_drops"),
+                  "blob_bytes": out.get("blob_bytes")})
+    reg["evidencias"].setdefault("dids", {})[rotulo or conta.papel] = {
+        k: out.get(k) for k in ("did", "publicado", "uri", "uri_bytes", "sha256",
+                                "document_bytes", "hash", "ledger_index", "methodology_uri",
+                                "methodology_digest")}
+    return ident, out
+
+
+def _resumo_verificacao(v):
+    """Trilha de auditoria da verificação do Loan Broker, sem os valores da avaliação."""
+    if not v.get("aceita"):
+        return v
+    return {k: v[k] for k in ("aceita", "ledger_index", "ledger_hash", "close_time",
+                              "credential_index", "did_emissor", "did_titular",
+                              "metodologia", "metodologia_da_VC", "domain", "nota")} | {
+        k: v[k] for k in ("conta_titular", "Counterparty", "politica_do_Vault", "clausulas")
+        if v.get(k) is not None} | {
+        "challenge": v["challenge"][:8] + "…",
+        "classe_lida": v["credentialSubject"].get("riskClass")}
+
+
+def _desafio_do_loan_broker():
+    """O Loan Broker gera o desafio (uso único) e o entrega ao Tomador (revisão N05, ponto 8)."""
+    return new_challenge()
+
+
+def _vp_do_tomador(ctx, env, tomador, ident, challenge, store=None):
+    """Tomador lê o URI da própria Credential no ledger e responde ao desafio do Loan Broker
+    com a VP (domain = VaultID)."""
+    node, _, _ = L.credential_entry(tomador.address, env.emissor.address, text_hex(A.CRED_B))
+    vp, uri = holder_presentation(store or ctx["store"], node, ident, challenge, env.vault_id)
+    return vp, uri
+
+
+def _emitir_com_uri(ctx, reg, env, tomador, rotulo="Tomador"):
+    """Emissor: DID + metodologia, VC cifrada no armazenamento e CredentialCreate com URI."""
+    issuer_id, ed = _did(ctx, reg, env.emissor, metodologia=METHODOLOGY_DOC, rotulo="emissor")
+    borrower_id = _ident(ctx, tomador)
+    claims = {**CLAIMS, "methodology": ed["methodology_uri"]}
+    emis = prepare_issuance(ctx["store"], issuer_id, borrower_id.did,
+                            borrower_id.signing_key.verify_key, A.CRED_B, claims)
+    r1 = log(reg, exigir(A.emitir(env.emissor, tomador, A.CRED_B,
+                                  f"CredentialCreate ({rotulo}, com URI)",
+                                  expiration=emis["fields"]["Expiration"],
+                                  uri_hex=emis["fields"]["URI"])))
+    log(reg, exigir(A.aceitar(tomador, env.emissor, A.CRED_B, f"CredentialAccept ({rotulo})")))
+    _did(ctx, reg, tomador, rotulo="tomador")  # o Tomador publica o DID ao aceitar
+    return issuer_id, borrower_id, ed, emis, r1
+
+
 # --- A01–A07 -------------------------------------------------------------------------
 
 def a01(ctx):
-    reg = registro("A01", "autorizacao", "Fluxo de referência completo até LoanDelete, com "
-                   "credencial do Tomador emitida com URI da camada off-chain simulada.",
+    reg = registro("A01", "autorizacao", "Fluxo de referência completo até LoanDelete: DIDs "
+                   "on-chain (XLS-40), credencial do Tomador com URI do armazenamento e VP "
+                   "verificada pelo Loan Broker antes do LoanSet.",
                    "Aplicação vinculante", "RF01 a RF06", "tesSUCCESS em todas as transações")
     env = A.montar("A01", extras=("tomador",))
     reg["ambiente"] = env.resumo()
     t = env.extras["tomador"]
-    out = ctx["offchain_dir"] / "A01"
-    registry = LocalDIDRegistry(out / "did-registry.json")
-    store = ContentStore(out / "cas")
-    issuer_id, borrower_id, broker_id = (Identity.from_seed(c.seed)
-                                         for c in (env.emissor, t, env.broker))
-    registry.publish(issuer_id.did_document(METHODOLOGY))
-    registry.publish(borrower_id.did_document())
-    registry.publish(broker_id.did_document())
-    now = datetime.now(timezone.utc).replace(microsecond=0)
-    vc = issue_credit_eligibility(issuer_id, borrower_id.did, A.CRED_B, CLAIMS,
-                                  now.strftime("%Y-%m-%dT%H:%M:%SZ"),
-                                  (now + timedelta(days=180)).strftime("%Y-%m-%dT%H:%M:%SZ"))
-    ciphertext = encrypt_for_holder(vc, borrower_id.signing_key.verify_key)
-    uri = store.put(ciphertext)
-    r1 = log(reg, exigir(A.emitir(env.emissor, t, A.CRED_B, "CredentialCreate (Tomador, com URI)",
-                                  expiration=xrpl_expiration(vc), uri_hex=uri_hex(uri))))
-    log(reg, exigir(A.aceitar(t, env.emissor, A.CRED_B, "CredentialAccept (Tomador)")))
+    issuer_id, borrower_id, ed, emis, r1 = _emitir_com_uri(ctx, reg, env, t)
+    vc, uri = emis["vc"], emis["uri"]
+    # Loan Broker: desafio; Tomador: VP pelo canal off-chain; Loan Broker verifica antes de
+    # assinar, amarrando a VP ao LoanSet (Counterparty, par do domínio do Vault, cláusulas)
+    challenge = _desafio_do_loan_broker()
+    vp, uri_lido = _vp_do_tomador(ctx, env, t, borrower_id, challenge)
+    proposta = A.loanset_tx(env, t)
+    verif = broker_check(vp, ctx["registry"], challenge, env.vault_id, L.rpc,
+                         counterparty=proposta["Counterparty"], check_vault_policy=True,
+                         terms=proposta)
+    if not verif["aceita"]:
+        raise L.SetupError(f"VP rejeitada pelo Loan Broker: {verif['motivo']}")
     rec, ef, loan_id = A.originar_com_evidencia(env, t, "LoanSet (A01)")
     log(reg, rec)
     reg["transacao_examinada"] = rec
     reg["obtido"] = code(rec)
     loan_orig = ef.get("loan")
-    pay = log(reg, A.pagar(t, loan_id) if loan_id else None)
+    log(reg, A.pagar(t, loan_id) if loan_id else None)
     loan_pago = A.loan_publico(loan_id) if loan_id else None
-    dele = log(reg, A.excluir(t, loan_id) if loan_id else None)
+    log(reg, A.excluir(t, loan_id) if loan_id else None)
     reg["evidencias"].update({
         "efeitos_LoanSet": ef, "loan_apos_originacao": loan_orig, "loan_apos_LoanPay": loan_pago,
         "loan_existe_apos_LoanDelete": L.entry(loan_id) is not None if loan_id else None,
         "credencial_URI": uri, "credencial_URI_bytes": len(uri),
+        "URI_lido_pelo_Tomador_no_ledger": uri_lido,
+        "Expiration_igual_validUntil": emis["fields"]["Expiration"] == xrpl_expiration(vc),
         "CredentialCreate_hash": r1["hash"],
+        "verificacao_do_Loan_Broker_antes_do_LoanSet": _resumo_verificacao(verif),
+        "armazenamento": type(ctx["store"].store).__name__,
     })
     ok = all(r and r.get("result") == "tesSUCCESS" for r in reg["transacoes"]) \
         and all(r["result"] == "tesSUCCESS" for r in env.setup) and loan_orig \
         and loan_orig["CredentialIssuer"] == env.emissor.address \
         and loan_orig["CredentialType_texto"] == A.CRED_B \
-        and reg["evidencias"]["loan_existe_apos_LoanDelete"] is False
+        and reg["evidencias"]["loan_existe_apos_LoanDelete"] is False \
+        and uri_lido == uri and reg["evidencias"]["Expiration_igual_validUntil"] \
+        and verif["conta_titular"] == proposta["Counterparty"] == loan_orig["Borrower"] \
+        and (verif["politica_do_Vault"]["par_que_o_Loan_registrara"]
+             == {"Issuer": loan_orig["CredentialIssuer"],
+                 "CredentialType": text_hex(loan_orig["CredentialType_texto"])})
+    reg["evidencias"]["VP_amarrada_ao_LoanSet"] = {
+        "titular_da_VP_igual_Counterparty": verif["conta_titular"] == proposta["Counterparty"],
+        "par_previsto_pelo_Loan_Broker": verif["politica_do_Vault"]["par_que_o_Loan_registrara"],
+        "par_gravado_no_Loan": {"Issuer": (loan_orig or {}).get("CredentialIssuer"),
+                                "CredentialType": (loan_orig or {}).get("CredentialType_texto")},
+        "clausulas": verif["clausulas"]}
     reg["obtido"] = "tesSUCCESS em todas" if ok else "ver transações"
+    broker_id = _ident(ctx, env.broker)
     ctx["A01"] = {"env": env, "tomador": t, "loan_id": loan_id, "loanset": rec, "vc": vc,
-                  "uri": uri, "ciphertext": ciphertext, "registry": registry, "store": store,
-                  "ids": (issuer_id, borrower_id, broker_id), "registro": reg}
+                  "uri": uri, "ciphertext": emis["ciphertext"], "registry": ctx["registry"],
+                  "store": ctx["store"], "ids": (issuer_id, borrower_id, broker_id),
+                  "methodology_uri": ed["methodology_uri"], "registro": reg}
     return finalizar(reg, ok)
 
 
@@ -531,20 +629,22 @@ def a03(ctx):
 
 
 def a04(ctx):
+    completo = _completo(ctx)
     reg = registro("A04", "autorizacao", "Consulta somente leitura, a partir só do VaultID, por "
                    "conta sem relação com o Vault.", "Legibilidade da política", "RNF05",
-                   "pares aceitos, DomainID das cotas e par de cada Loan reconstituídos; "
-                   "DIDs/metodologias só pela camada simulada (parcial)")
+                   "pares aceitos, DomainID das cotas, par de cada Loan, DIDs (XLS-40) e "
+                   "metodologias dos Emissores reconstituídos")
     env = A.montar("A04", n_emissores=2, extras=("tomador1", "tomador2", "conta_sem_relacao"),
                    pares_tomador=lambda es: [(es[0], A.CRED_B), (es[1], A.CRED_A)])
     reg["ambiente"] = env.resumo()
     e1, e2 = env.emissores
     t1, t2 = env.extras["tomador1"], env.extras["tomador2"]
-    out = ctx["offchain_dir"] / "A04"
-    registry = LocalDIDRegistry(out / "did-registry.json")
-    for e, metod in ((e1, "https://emissor1.example/metodologia/credito-v3"),
-                     (e2, "https://emissor2.example/metodologia/rating-2026")):
-        registry.publish(Identity.from_seed(e.seed).did_document(metod))
+    metodologias = {e1.address: methodology_variant("Emissor 1", "3.0"),
+                    e2.address: methodology_variant("Emissor 2", "2026.1")}
+    publicados = {}
+    for i, e in enumerate((e1, e2), 1):
+        _, out = _did(ctx, reg, e, metodologia=metodologias[e.address], rotulo=f"emissor{i}")
+        publicados[e.address] = out
     log(reg, *A.credenciar(e1, t1, A.CRED_B, []))
     log(reg, *A.credenciar(e2, t2, A.CRED_A, []))
     r1, _, l1 = A.originar_com_evidencia(env, t1, "LoanSet (Tomador 1)")
@@ -558,7 +658,8 @@ def a04(ctx):
                                   env.broker.wallet, "PermissionedDomainSet (edição de pares)")))
     consulente = env.extras["conta_sem_relacao"]
     objetos_consulente = [o["LedgerEntryType"] for o in L.account_objects(consulente.address)]
-    resultado = consult_policy(env.vault_id, registry.path)
+    # registro só de leitura, com outra instância do armazenamento (nada vem da execução)
+    resultado = consult_policy(env.vault_id, ctx["registry_leitura"])
     reg["evidencias"]["consulta"] = resultado
     reg["evidencias"]["conta_que_consulta"] = {"address": consulente.address,
                                                "objetos_no_ledger": objetos_consulente,
@@ -568,7 +669,7 @@ def a04(ctx):
     dep = resultado["politica_depositantes"] or {}
     emp = {e["LoanID"]: (e["CredentialIssuer"], e["CredentialType"]) for e in resultado["emprestimos"]}
     hist = {e["hash"] for e in resultado["historico"]}
-    dids = resultado["dids_e_metodologias"]["emissores"]
+    dids = {d["Issuer"]: d for d in resultado["dids_e_metodologias"]["emissores"]}
     checks = {
         "pares_tomadores": {(p["Issuer"], p["CredentialType"]) for p in pol.get("pares_aceitos", [])}
         == esperado_tom,
@@ -578,20 +679,27 @@ def a04(ctx):
         == [(e1.address, A.CRED_DEPOSITANTE)],
         "par_de_cada_loan": emp == {l1: (e1.address, A.CRED_B), l2: (e2.address, A.CRED_A)},
         "historico_com_edicao_e_revogacao": {edit["hash"], rev["hash"]} <= hist,
-        "dids_e_metodologias_pela_camada_simulada": len(dids) == 2
-        and all(d["resolvido"] and d["metodologia"] for d in dids),
+        "dids_resolvidos_no_ledger": set(dids) == {e1.address, e2.address}
+        and all(d["resolvido"] and d.get("objeto_DID") for d in dids.values()),
+        "documentos_DID_conferem_com_o_Data": all(
+            dids.get(a, {}).get("sha256") == publicados[a]["sha256"] for a in publicados),
+        "metodologias_recuperadas_e_conferidas": all(
+            dids.get(a, {}).get("metodologia") == publicados[a]["methodology_uri"]
+            and dids[a].get("metodologia_digest_conferido") is True
+            and dids[a].get("metodologia_documento") == metodologias[a] for a in publicados),
         "conta_sem_relacao_sem_objetos": objetos_consulente == [],
     }
     reg["evidencias"]["verificacoes"] = checks
-    reg["observacoes"].append(
-        "Etapa 3 (DIDs e metodologias) atendida só pelo registro DID local simulado da T05; "
-        "o amendment DID (XLS-40) está habilitado no nó desde a N01, mas a integração dos "
-        "DIDs on-chain é da N04/N05. Por isso o cenário é PARCIAL.")
+    reg["evidencias"]["fonte_dos_DIDs"] = resultado["dids_e_metodologias"]["fonte"]
+    if not completo:
+        reg["observacoes"].append("PISTIS_STORE=cas: DIDs on-chain, mas documentos DID e "
+                                  "metodologias no armazenamento local simulado (parcial).")
     reg["transacao_examinada"] = {"tipo": "consulta RPC somente leitura",
                                   "ledger_index": L.validated_ledger()["ledger_index"]}
     ok = all(checks.values())
-    reg["obtido"] = "consulta reconstituiu a política (DIDs simulados)" if ok else "falhou"
-    return finalizar(reg, ok, parcial=True)
+    reg["obtido"] = ("consulta reconstituiu a política, os DIDs e as metodologias" if ok
+                     else "falhou")
+    return finalizar(reg, ok, parcial=not completo)
 
 
 def a05(ctx):
@@ -749,7 +857,7 @@ def x02(ctx):
     return finalizar(reg, ok and reg["controle"]["conforme"])
 
 
-# --- P01–P03 ---------------------------------------------------------------------
+# --- P01–P06 ---------------------------------------------------------------------
 
 TEXT_TERMS = ["riskClass", "recommendedLimit", "maxTermDays", "methodology", "metodologia",
               "assessmentDate", "credentialSubject", METHODOLOGY, CLAIMS["assessmentDate"],
@@ -788,7 +896,7 @@ def _scan(obj, path, hits, revealed, cipher_probe):
             for term in TEXT_TERMS:
                 if term.lower() in texto.lower():
                     hits.append({"caminho": path, "termo": term, "origem": origem})
-            if texto.startswith("PISTIS:") or texto.startswith("pistis-cas://"):
+            if texto.startswith(("PISTIS:", "pistis-cas://", "ipfs://")):
                 revealed.append({"caminho": path, "valor": texto})
 
 
@@ -836,15 +944,20 @@ def p01(ctx):
 
 
 def p02(ctx):
+    completo = _completo(ctx)
     reg = registro("P02", "confidencialidade", "Conta sem relação obtém pelo URI on-chain a "
-                   "credencial cifrada e tenta lê-la.", "Confidencialidade do Tomador", "RNF07",
+                   "credencial cifrada no armazenamento e tenta lê-la.",
+                   "Confidencialidade do Tomador", "RNF07",
                    "falha ao decifrar (sem apresentação do titular)")
     a = ctx["A01"]
     env, t = a["env"], a["tomador"]
     node, cidx, _ = L.credential_entry(t.address, env.emissor.address, text_hex(A.CRED_B))
     uri = A.decode_hex(node["URI"])
-    cipher = a["store"].get(uri)
-    terceiro = Identity.generate()
+    leitura = ctx["store_leitura"]  # outra instância: só o URI do ledger e o armazenamento
+    cipher = leitura.get(uri)
+    integridade = (leitura.verify(uri, cipher) if hasattr(leitura, "verify")
+                   else "conferida no get (sha256 do URI)")
+    terceiro = Identity.generate(ctx["network"])
     tentativas = {}
     for nome, ident in (("conta_sem_relacao", terceiro), ("loan_broker_sem_VP", a["ids"][2])):
         try:
@@ -854,66 +967,254 @@ def p02(ctx):
             tentativas[nome] = "CryptoError: não decifrou"
     texto_cifrado = cipher.decode("latin-1")
     reg["evidencias"] = {"credential_index": cidx, "URI_lido_do_ledger": uri,
+                         "armazenamento": type(leitura).__name__,
+                         "integridade_do_conteudo": integridade,
                          "bytes_cifrados": len(cipher), "tentativas": tentativas,
                          "termos_no_texto_cifrado": [t_ for t_ in TEXT_TERMS
                                                      if t_ in texto_cifrado],
                          "offline": ctx.get("unittest_offchain")}
-    reg["transacao_examinada"] = {"tipo": "leitura RPC + armazenamento local simulado"}
+    reg["transacao_examinada"] = {"tipo": f"leitura RPC + {type(leitura).__name__}"}
     ok = all(v.startswith("CryptoError") for v in tentativas.values()) \
-        and not reg["evidencias"]["termos_no_texto_cifrado"] \
+        and not reg["evidencias"]["termos_no_texto_cifrado"] and integridade is not False \
         and (ctx.get("unittest_offchain") or {}).get("ok", False)
     reg["obtido"] = "não decifrou (terceiro e Loan Broker sem VP); testes offline ok" if ok else "ver evidências"
-    reg["observacoes"].append("Resultado decorre da construção da cifra (SealedBox para o titular); "
-                              "armazenamento local endereçado por conteúdo simula o IPFS.")
-    return finalizar(reg, ok, parcial=True)
+    reg["observacoes"].append(
+        "Resultado decorre da construção da cifra (SealedBox para o titular). "
+        + ("Texto cifrado obtido do IPFS (kubo offline) pelo URI on-chain." if completo else
+           "PISTIS_STORE=cas: armazenamento local endereçado por conteúdo simula o IPFS."))
+    return finalizar(reg, ok, parcial=not completo)
 
 
 def p03(ctx):
+    completo = _completo(ctx)
     reg = registro("P03", "confidencialidade", "Loan Broker lê o conteúdo a partir de VP assinada "
-                   "pelo Tomador e verifica a assinatura do Emissor pelo DID (simulado).",
-                   "Confidencialidade do Tomador", "RNF07", "VP aceita; classe, limite e prazo lidos")
+                   "pelo Tomador (domain = VaultID) e verifica a assinatura do Emissor pelo DID "
+                   "on-chain (XLS-40).", "Confidencialidade do Tomador", "RNF07",
+                   "VP aceita; classe, limite e prazo lidos")
     a = ctx["A01"]
     env, t = a["env"], a["tomador"]
     issuer_id, borrower_id, broker_id = a["ids"]
     node, cidx, _ = L.credential_entry(t.address, env.emissor.address, text_hex(A.CRED_B))
-    vc = decrypt_from_holder(a["store"].get(A.decode_hex(node["URI"])), borrower_id.signing_key)
-    challenge = secrets.token_hex(16)
-    vp = create_presentation(vc, borrower_id, challenge, broker_id.did)
+    vc, uri = read_credential(ctx["store_leitura"], node, borrower_id)
+    registry = ctx["registry_leitura"]
+    domain = env.vault_id
+    challenge = new_challenge()
+    vp = create_presentation(vc, borrower_id, challenge, domain)
     on_chain = {k: node.get(k) for k in ("Issuer", "Subject", "CredentialType", "Flags",
                                          "Expiration")}
-    leitura = None
-    try:
-        # Credential buscada no ledger validado (existência, lsfAccepted, Expiration)
-        leitura = verify_presentation_on_ledger(vp, a["registry"], challenge, broker_id.did,
-                                                L.rpc)
-        subject = leitura["credentialSubject"]
+    v = broker_check(vp, registry, challenge, domain, L.rpc)
+    if v["aceita"]:
+        subject = v["credentialSubject"]
         lido = {k: subject.get(k) for k in ("riskClass", "recommendedLimit", "maxTermDays",
                                             "methodology")}
         resultado = "VP aceita"
-    except Exception as exc:  # noqa: BLE001
-        lido, resultado = None, f"VP rejeitada: {exc}"
-    adulterada = create_presentation(vc, borrower_id, challenge, broker_id.did)
+    else:
+        lido, resultado = None, f"VP rejeitada: {v['motivo']}"
+    negativos = {}
+    adulterada = create_presentation(vc, borrower_id, challenge, domain)
     adulterada["verifiableCredential"][0]["credentialSubject"]["riskClass"] = "A"
-    try:
-        verify_presentation_on_ledger(adulterada, a["registry"], challenge, broker_id.did,
-                                      L.rpc)
-        adult = "aceita (falha)"
-    except Exception:  # noqa: BLE001
-        adult = "rejeitada"
+    negativos["VC_adulterada_riskClass_A"] = broker_check(adulterada, registry, challenge,
+                                                          domain, L.rpc)
+    outro_vault = create_presentation(vc, borrower_id, challenge, "0" * 63 + "1")
+    negativos["VP_para_outro_VaultID"] = broker_check(outro_vault, registry, challenge, domain,
+                                                      L.rpc)
+    negativos["VP_com_outro_challenge"] = broker_check(
+        create_presentation(vc, borrower_id, new_challenge(), domain), registry, challenge,
+        domain, L.rpc)
+    rejeitadas = {k: (not r["aceita"]) for k, r in negativos.items()}
     reg["evidencias"] = {"credential_index": cidx, "correspondencia_on_chain": on_chain,
-                         "ledger_validado_da_credential": (
-                             {k: leitura[k] for k in ("ledger_index", "ledger_hash",
-                                                      "close_time")} if leitura else None),
+                         "URI_da_credencial": uri,
+                         "verificacao_do_Loan_Broker": _resumo_verificacao(v),
                          "resultado": resultado, "conteudo_lido_pelo_Loan_Broker": lido,
-                         "VC_adulterada_riskClass_A": adult,
+                         "negativos": {k: r.get("motivo") or "aceita (falha)"
+                                       for k, r in negativos.items()},
+                         "negativos_rejeitados": rejeitadas,
                          "offline": ctx.get("unittest_offchain")}
-    reg["transacao_examinada"] = {"tipo": "verificação off-chain da VP"}
-    ok = resultado == "VP aceita" and lido and lido["riskClass"] == "B" and adult == "rejeitada" \
-        and (ctx.get("unittest_offchain") or {}).get("ok", False)
+    reg["transacao_examinada"] = {"tipo": "verificação off-chain da VP",
+                                  "ledger_index": v.get("ledger_index")}
+    ok = resultado == "VP aceita" and lido and lido["riskClass"] == "B" \
+        and all(rejeitadas.values()) and (ctx.get("unittest_offchain") or {}).get("ok", False)
     reg["obtido"] = "VP aceita; classe B, limite e prazo lidos" if ok else resultado
-    reg["observacoes"].append("DID resolvido de registro local simulado (não XLS-40); prova "
-                              "Ed25519 simplificada (pistis-eddsa-json-sim).")
-    return finalizar(reg, ok, parcial=True)
+    reg["observacoes"].append(
+        "DIDs do Emissor e do Tomador e a Credential lidos no mesmo ledger validado "
+        f"({v.get('ledger_index')}); prova Ed25519 simplificada (pistis-eddsa-json-sim)."
+        + ("" if completo else " PISTIS_STORE=cas: documentos no armazenamento simulado."))
+    return finalizar(reg, ok, parcial=not completo)
+
+
+def _sem_envio(tx, wallet, label):
+    raise RuntimeError("registro somente de leitura")
+
+
+def p04(ctx):
+    reg = registro("P04", "identidade", "Documento DID do Emissor adulterado no armazenamento "
+                   "(espelho que devolve outros bytes; URI on-chain trocado sem atualizar o "
+                   "Data).", "Integridade do DID", "RNF03, RNF05",
+                   "resolução falha pelo Data (DIDIntegrityError) nas duas adulterações")
+    emissor = A.nova_conta("emissor")
+    A.financiar([emissor], reg["transacoes"])
+    ident, out = _did(ctx, reg, emissor, metodologia=METHODOLOGY_DOC, rotulo="emissor")
+    leitura = ctx["registry_leitura"]
+    original = leitura.resolve(ident.did)
+    atacante = Identity.generate(ctx["network"])
+    adulterado = json.loads(json.dumps(original))
+    adulterado["verificationMethod"][0]["publicKeyMultibase"] = \
+        atacante.did_document()["verificationMethod"][0]["publicKeyMultibase"]
+    dados = canonical(adulterado)
+
+    def tentar(registry):
+        try:
+            registry.resolve(ident.did)
+            return {"resultado": "resolveu (falha)", "erro": None}
+        except DIDResolutionError as exc:
+            return {"resultado": "rejeitado", "erro": type(exc).__name__, "mensagem": str(exc),
+                    "pelo_Data": "não confere com o Data" in str(exc)}
+
+    # (a) espelho/gateway que devolve outros bytes para o mesmo URI (sem conferir o CID)
+    class EspelhoAdulterado:
+        def get(self, uri, max_bytes=None):
+            if uri == out["uri"]:
+                return dados
+            return ctx["store_leitura"].get(uri, max_bytes=max_bytes)
+
+    espelho = XrplDIDRegistry(RpcLedger(L.rpc, _sem_envio), EspelhoAdulterado(), ctx["network"])
+    caso_a = tentar(espelho)
+    # (b) URI on-chain trocado para o CID do documento adulterado, Data inalterado
+    uri_adult = ctx["store"].put(dados)
+    rec = log(reg, exigir(L.send({"TransactionType": "DIDSet", "URI": uri_hex(uri_adult)},
+                                 emissor.wallet, "DIDSet (só URI -> documento adulterado)")))
+    node = L.rpc("ledger_entry", did=emissor.address, ledger_index="validated").get("node") or {}
+    caso_b = tentar(leitura)
+    caso_b["armazenamento_aceita_o_conteudo_pelo_CID"] = \
+        ctx["store_leitura"].get(uri_adult) == dados
+    caso_b["objeto_DID"] = {"URI": A.decode_hex(node.get("URI")), "Data": node.get("Data"),
+                            "Data_igual_ao_original": (node.get("Data") or "").lower()
+                            == out["sha256"]}
+    # controle: DIDSet restaura o URI original (Data já é o do documento original)
+    ctrl = log(reg, exigir(L.send({"TransactionType": "DIDSet", "URI": uri_hex(out["uri"])},
+                                  emissor.wallet, "DIDSet (controle: URI original)")))
+    try:
+        restaurado = leitura.resolve(ident.did) == original
+    except DIDResolutionError:
+        restaurado = False
+    reg["evidencias"].update({
+        "did": ident.did, "uri_original": out["uri"], "uri_adulterado": uri_adult,
+        "adulteracao": "chave Ed25519 de assertionMethod trocada pela de um atacante",
+        "a_espelho_devolve_outros_bytes": caso_a, "b_URI_trocado_sem_Data": caso_b,
+        "controle_resolve_documento_original": restaurado,
+        "nota": "com IpfsStore o CID também barra (a); o Data é a barreira que independe do "
+                "armazenamento (vale para espelhos/gateways que não conferem o CID) e a única "
+                "em (b), em que o conteúdo confere com o novo CID. (b) modela a atualização "
+                "inconsistente do URI pela própria conta (só ela envia DIDSet); quem controla "
+                "a chave da conta atualiza URI e Data juntos, e o Data não protege contra isso",
+    })
+    reg["transacao_examinada"] = rec
+    reg["controle"] = {"descricao": "DIDSet com o URI original; o documento volta a resolver",
+                       "transacao": ctrl, "esperado": "resolve", "obtido":
+                       "resolve" if restaurado else "não resolve", "conforme": restaurado}
+    ok = all(c["erro"] == "DIDIntegrityError" and c["pelo_Data"] for c in (caso_a, caso_b)) \
+        and caso_b["armazenamento_aceita_o_conteudo_pelo_CID"] \
+        and caso_b["objeto_DID"]["Data_igual_ao_original"] and restaurado
+    reg["obtido"] = ("DIDIntegrityError (Data) nas duas adulterações" if ok else
+                     f"(a) {caso_a.get('erro')} / (b) {caso_b.get('erro')}")
+    return finalizar(reg, ok)
+
+
+def p05(ctx):
+    reg = registro("P05", "identidade", "DID do Emissor apagado (DIDDelete) depois da emissão; "
+                   "Tomador apresenta VP ao Loan Broker e o LoanSet é submetido.",
+                   "Dependência do DID", "RF06, RNF05",
+                   "VP rejeitada pelo Loan Broker; LoanSet tesSUCCESS (achado: o PistisLending "
+                   "não consulta DIDs)")
+    env = A.montar("P05", extras=("tomador",))
+    reg["ambiente"] = env.resumo()
+    t = env.extras["tomador"]
+    issuer_id, borrower_id, ed, emis, _ = _emitir_com_uri(ctx, reg, env, t)
+    leitura = ctx["registry_leitura"]
+    challenge = _desafio_do_loan_broker()
+    vp, _ = _vp_do_tomador(ctx, env, t, borrower_id, challenge)
+    antes = broker_check(vp, leitura, challenge, env.vault_id, L.rpc)
+    dele = ctx["registry"].deactivate(env.emissor.wallet)
+    log(reg, {"label": "DIDDelete (Emissor)", "tx_type": "DIDDelete",
+              "account": env.emissor.address, "hash": dele["hash"],
+              "ledger_index": dele["ledger_index"], "result": dele["result"], "included": True,
+              "validated": True, "fee_drops": dele.get("fee_drops")})
+    try:
+        leitura.resolve(issuer_id.did)
+        resolucao = "resolveu (falha)"
+    except DIDNotFound as exc:
+        resolucao = f"DIDNotFound: {exc}"
+    challenge2 = _desafio_do_loan_broker()
+    vp2, _ = _vp_do_tomador(ctx, env, t, borrower_id, challenge2)
+    depois = broker_check(vp2, leitura, challenge2, env.vault_id, L.rpc)
+    # o Loan Broker que ignorasse a verificação ainda conseguiria originar
+    rec, ef, loan_id = A.originar_com_evidencia(env, t, "LoanSet (P05, DID do Emissor apagado)")
+    log(reg, rec)
+    loan = ef.get("loan") or {}
+    reg["evidencias"].update({
+        "verificacao_antes_do_DIDDelete": _resumo_verificacao(antes),
+        "DIDDelete": dele, "resolucao_apos_DIDDelete": resolucao,
+        "verificacao_apos_DIDDelete": depois,
+        "LoanSet": {"resultado": code(rec), "hash": rec.get("hash"),
+                    "ledger_index": rec.get("ledger_index"), "loan": loan},
+        "credencial_ainda_valida_no_ledger": bool(A.credenciais_de(t)),
+    })
+    reg["achados"] = [
+        "O LoanSet com VaultID foi aceito (tesSUCCESS) com o DID do Emissor apagado: o "
+        "PistisLending exige a Credential (XLS-70) do par do domínio, não o DID (XLS-40). "
+        "A dependência do DID é da verificação off-chain do Loan Broker (underwriting); um "
+        "Loan Broker que a pule origina normalmente. Revogar a atestação exige "
+        "CredentialDelete, não DIDDelete."]
+    reg["observacoes"].extend(reg["achados"])
+    reg["transacao_examinada"] = rec
+    reg["controle"] = {"descricao": "mesma credencial e VP verificadas antes do DIDDelete",
+                       "esperado": "VP aceita", "obtido": "VP aceita" if antes["aceita"]
+                       else f"VP rejeitada: {antes.get('motivo')}", "conforme": antes["aceita"]}
+    ok = antes["aceita"] and not depois["aceita"] and resolucao.startswith("DIDNotFound") \
+        and rec.get("result") == "tesSUCCESS" and loan.get("CredentialIssuer") == env.emissor.address
+    reg["obtido"] = (f"VP rejeitada ({depois.get('causa')}); LoanSet {code(rec)}"
+                     if not depois["aceita"] else f"VP aceita (falha); LoanSet {code(rec)}")
+    return finalizar(reg, ok)
+
+
+def p06(ctx):
+    reg = registro("P06", "identidade", "Outra conta apresenta a VC do Tomador de A01 numa VP "
+                   "própria (e numa VP em nome do Tomador assinada com a própria chave).",
+                   "Vínculo titular-VP", "RNF07", "VP rejeitada nos dois casos")
+    a = ctx["A01"]
+    env, t = a["env"], a["tomador"]
+    _, borrower_id, _ = a["ids"]
+    node, _, _ = L.credential_entry(t.address, env.emissor.address, text_hex(A.CRED_B))
+    vc, _ = read_credential(ctx["store_leitura"], node, borrower_id)  # VC vazada pelo titular
+    outra = A.nova_conta("outra_conta")
+    A.financiar([outra], reg["transacoes"])
+    outra_id, _ = _did(ctx, reg, outra, rotulo="outra_conta")
+    leitura, domain = ctx["registry_leitura"], env.vault_id
+
+    def tentar(holder):
+        ch = new_challenge()
+        return broker_check(create_presentation(vc, holder, ch, domain), leitura, ch, domain,
+                            L.rpc)
+    propria = tentar(outra_id)
+    impostor = Identity(borrower_id.account, outra_id.signing_key, ctx["network"])
+    em_nome = tentar(impostor)
+    controle = tentar(borrower_id)
+    reg["evidencias"].update({
+        "conta_que_apresenta": outra.address, "titular_da_VC": t.address,
+        "a_VP_da_outra_conta_com_a_VC": propria,
+        "b_VP_em_nome_do_Tomador_assinada_pela_outra_conta": em_nome,
+        "controle_VP_do_Tomador": _resumo_verificacao(controle),
+    })
+    reg["transacao_examinada"] = {"tipo": "verificação off-chain da VP",
+                                  "ledger_index": controle.get("ledger_index")}
+    reg["controle"] = {"descricao": "a mesma VC numa VP do próprio Tomador", "esperado":
+                       "VP aceita", "obtido": "VP aceita" if controle["aceita"] else
+                       f"VP rejeitada: {controle.get('motivo')}", "conforme": controle["aceita"]}
+    ok = not propria["aceita"] and "titular da VP difere" in propria.get("motivo", "") \
+        and not em_nome["aceita"] and "assinatura inválida" in em_nome.get("motivo", "") \
+        and controle["aceita"]
+    reg["obtido"] = "VP rejeitada nos dois casos" if ok else "ver evidências"
+    return finalizar(reg, ok)
 
 
 def rodar_unittest_offchain():
@@ -932,9 +1233,10 @@ CENARIOS = {
     "C08a": c08a, "C08b": c08b, "C09": c09, "C10": c10,
     **{f"BL-{cid}": cenario_bl(cid) for cid in CONDICOES},
     "X01": x01, "X02": x02,
-    "P01": p01, "P02": p02, "P03": p03,
+    "P01": p01, "P02": p02, "P03": p03, "P04": p04, "P05": p05, "P06": p06,
 }
-DEPENDENCIAS = {"A03": ["A01"], "P01": ["A01"], "P02": ["A01"], "P03": ["A01"]}
+DEPENDENCIAS = {"A03": ["A01"], "P01": ["A01"], "P02": ["A01"], "P03": ["A01"],
+                "P06": ["A01"]}
 
 
 def executar(cid, ctx):

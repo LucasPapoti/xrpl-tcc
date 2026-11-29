@@ -1,7 +1,15 @@
-"""Executor da bateria: python -m tests.cenarios.run [--only ID ...] [--out arquivo.json]."""
+"""Executor da bateria: python -m tests.cenarios.run [--only ID ...] [--out arquivo.json].
+
+Camada off-chain (N05): ``PISTIS_STORE=ipfs`` grava VCs cifradas, documentos DID e
+metodologias no kubo (``IPFS_API``); ``PISTIS_STORE=cas`` (padrão, modo compatível) usa
+o armazenamento local endereçado por conteúdo em ``<offchain-dir>/cas``. Nos dois modos
+os DIDs ficam no ledger (XLS-40). Ao fim, os DIDs criados são apagados (``DIDDelete``)
+e os pins novos desfeitos, salvo com ``--manter-offchain``.
+"""
 
 import argparse
 import json
+import os
 import platform
 import subprocess
 import sys
@@ -10,8 +18,11 @@ from datetime import datetime, timezone
 from importlib.metadata import version
 from pathlib import Path
 
+from src.pistis.offchain import RpcLedger, XrplDIDRegistry, make_store
+from src.pistis.offchain.did import network_from_server_info
 from tests.cenarios import cenarios as C
 from tests.cenarios import ledger as L
+from tests.offchain.apoio import TrackingStore, pins
 from tests.utils.common import JSON_RPC_URL, PROJECT_DIR, rpc
 
 DEFAULT_OUT = PROJECT_DIR / "tests" / "cenarios" / "output" / "T03-cenarios.json"
@@ -33,12 +44,64 @@ def resumo_linha(reg):
             f"ledger={tx.get('ledger_index')} controle={ctrl.get('obtido')}")
 
 
+def preparar_offchain(ctx, offchain_dir, info):
+    """Armazenamento (PISTIS_STORE) e registros DID: um que publica e um só de leitura."""
+    kind = (os.getenv("PISTIS_STORE") or "cas").strip().lower()
+    root = offchain_dir / "cas"
+    store = TrackingStore(make_store(root=root))
+    network = network_from_server_info(info)
+    registry = XrplDIDRegistry(RpcLedger(rpc, L.send), store, network)
+    registry.check_network()
+    leitura = make_store(root=root)  # outra instância: lê só o que está no armazenamento
+    ctx.update(modo_offchain=kind, network=network, store=store, registry=registry,
+               store_leitura=leitura,
+               registry_leitura=XrplDIDRegistry(RpcLedger(rpc, C._sem_envio), leitura, network),
+               contas_did=[])
+    api = os.getenv("IPFS_API") or "http://127.0.0.1:5001"
+    info_off = {"PISTIS_STORE": kind, "armazenamento": type(store.store).__name__,
+                "rede_did": network, "pins_antes": pins(api) if kind == "ipfs" else None}
+    if kind == "ipfs":
+        info_off["kubo"] = store.store.version().get("Version")
+        info_off["kubo_online"] = store.store.online()
+    return info_off
+
+
+def limpar_offchain(ctx, info_off):
+    """DIDDelete dos DIDs criados e desfaz os pins novos (padrão das N03/N04)."""
+    apagados, erros = [], []
+    for conta in ctx.get("contas_did", []):
+        try:
+            if ctx["registry"].ledger.did_entry(conta.address) is not None:
+                out = ctx["registry"].deactivate(conta.wallet)
+                apagados.append({"address": conta.address, "hash": out["hash"],
+                                 "ledger_index": out["ledger_index"]})
+        except Exception as exc:  # noqa: BLE001
+            erros.append(f"{conta.address}: {exc!r}")
+    try:
+        desfeitos = ctx["store"].cleanup() if ctx.get("store") else []
+    except Exception as exc:  # noqa: BLE001
+        desfeitos = []
+        erros.append(f"pins: {exc!r}")
+    restantes = [c.address for c in ctx.get("contas_did", [])
+                 if ctx["registry"].ledger.did_entry(c.address) is not None]
+    api = os.getenv("IPFS_API") or "http://127.0.0.1:5001"
+    info_off.update(dids_apagados=apagados, dids_restantes=restantes,
+                    pins_desfeitos=len(desfeitos), erros_limpeza=erros,
+                    pins_depois=pins(api) if info_off["PISTIS_STORE"] == "ipfs" else None)
+    info_off["pins_iguais_antes_e_depois"] = (
+        info_off["pins_antes"] == info_off["pins_depois"]
+        if info_off["PISTIS_STORE"] == "ipfs" else "n/a (modo cas: sem pins; arquivos do CAS "
+                                                    "ficam em <out>/offchain-*/cas)")
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--only", nargs="+", metavar="ID", help="cenários a executar")
     parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
     parser.add_argument("--offchain-dir", type=Path, default=None,
-                        help="pasta do registro DID e do armazenamento simulados")
+                        help="pasta do armazenamento local (PISTIS_STORE=cas)")
+    parser.add_argument("--manter-offchain", action="store_true",
+                        help="não apaga os DIDs nem desfaz os pins criados pela bateria")
     args = parser.parse_args(argv)
 
     ids = list(C.CENARIOS) if not args.only else []
@@ -58,6 +121,7 @@ def main(argv=None):
         ctx["unittest_offchain"] = C.rodar_unittest_offchain()
 
     info = rpc("server_info")["info"]
+    info_off = preparar_offchain(ctx, offchain_dir, info)
     meta = {
         "inicio_utc": datetime.now(timezone.utc).isoformat(),
         "rpc": JSON_RPC_URL, "build_version": info.get("build_version"),
@@ -65,16 +129,20 @@ def main(argv=None):
         "ledger_validado_inicio": L.validated_ledger(),
         "repo_head": _git_head(), "python": platform.python_version(),
         "xrpl_py": version("xrpl-py"), "cenarios": ids,
-        "offchain_dir": str(offchain_dir),
+        "offchain_dir": str(offchain_dir), "offchain": info_off,
         "unittest_offchain": ctx.get("unittest_offchain"),
         "nota": "seeds e chaves privadas não são gravadas; contas novas por cenário",
     }
     registros = []
     t0 = time.time()
-    for cid in ids:
-        reg = C.executar(cid, ctx)
-        registros.append(reg)
-        print(resumo_linha(reg), flush=True)
+    try:
+        for cid in ids:
+            reg = C.executar(cid, ctx)
+            registros.append(reg)
+            print(resumo_linha(reg), flush=True)
+    finally:
+        if not args.manter_offchain:
+            limpar_offchain(ctx, info_off)
     meta["fim_utc"] = datetime.now(timezone.utc).isoformat()
     meta["duracao_s"] = round(time.time() - t0, 1)
     meta["ledger_validado_fim"] = L.validated_ledger()

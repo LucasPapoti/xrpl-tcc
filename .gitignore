@@ -14,12 +14,15 @@ todo.txt
 # Arquivos de estado locais dos testes
 /tests/state.json
 /tests/pending_loan_set.json
+/tests/vp_challenge.json
+/tests/vp.json
 
 # Estado local da aplicação
 /src/pistis/application/state.json
 /src/pistis/application/pending_loan_set.json
 /src/pistis/application/proposals.jsonl
 /src/pistis/application/credential_issuer/pending.jsonl
+/src/pistis/application/cas/
 
 # Logs locais por papel
 /tests/*/logfile.jsonl

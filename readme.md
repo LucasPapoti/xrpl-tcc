@@ -365,16 +365,24 @@ python -m tests.tomador.accept_credential
 python -m tests.depositante.deposit
 ```
 
-Prepare, submeta, pague e encerre:
+Para o Tomador, `issue_credential` publica o DID do Emissor (XLS-40, `DIDSet`, com a metodologia no armazenamento), emite a VC, cifra-a para o Tomador, grava-a no armazenamento e preenche `URI` e `Expiration` do `CredentialCreate`; `accept_credential` publica o DID do Tomador depois do aceite. O armazenamento vem de `PISTIS_STORE` (`ipfs`: kubo em `IPFS_API`; `cas`, o padrão: `PISTIS_CAS_ROOT` ou `tests/offchain/output/cas`). `--sem-uri` e `--sem-did` reproduzem o comportamento antigo. As contas do Emissor e do Tomador precisam ser Ed25519.
+
+Prepare (com a VP do Tomador), submeta, pague e encerre:
 
 ```bash
-python -m tests.loan_broker.prepare_loan
+python -m tests.loan_broker.prepare_loan --desafio   # desafio da VP (domain = VaultID)
+python -m tests.tomador.present_credential           # VP do Tomador em tests/vp.json
+python -m tests.loan_broker.prepare_loan             # verifica a VP e assina o LoanSet
 python -m tests.tomador.sign_submit_loan
 python -m tests.tomador.consult_loan
 python -m tests.tomador.pay_loan
 python -m tests.tomador.consult_loan
 python -m tests.tomador.delete_loan
 ```
+
+A verificação da VP (DIDs do Emissor e do Tomador e Credential lidos no mesmo ledger validado) é do Loan Broker, off-chain; quem impõe a política é o protocolo (`PistisLending`), que não consulta DIDs. O `prepare_loan` também exige que o titular da VP seja o `Counterparty`, que o par (`Issuer`, `CredentialType`) da VC esteja no domínio de Tomadores do Vault e seja o que o `Loan` registrará (o primeiro par válido da ordem persistida), e que principal e prazo caibam no limite e no prazo da VC. Aceita a VP, apaga `tests/vp_challenge.json` (uso único) e `tests/vp.json` (que traz a VC em claro); rejeitada, os dois ficam para nova tentativa. `prepare_loan --sem-vp` assina sem verificar; depois de `accept_credential --sem-did`, use `--sem-vp`, porque a VP exige o DID do Tomador.
+
+Armazenamento no modo `cas`: os scripts usam `tests/offchain/output/cas` e a aplicação `src/pistis/application/cas`, salvo se `PISTIS_CAS_ROOT` (relativo à raiz do projeto) estiver definido; só com ele os dois leem as mesmas VCs. Na aplicação web, a camada off-chain é opt-in (`PISTIS_OFFCHAIN=1` no `.env`). Nos fluxos manuais, cada emissão fixa um CID novo no IPFS e cada republicação de DID deixa o documento anterior fixado; a bateria e os testes desfazem os seus pins, os scripts não (o `ipfs repo gc` fica a critério do grupo).
 
 O empréstimo padrão é de **100 XRP**, em uma parcela, sem juros ou taxas contratuais; taxas de transação do ledger continuam sendo cobradas. A liquidez permanece no Vault.
 

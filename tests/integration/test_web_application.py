@@ -28,6 +28,11 @@ from src.pistis.web.routes.flow import DIAGRAMS
 
 class ApplicationTests(unittest.TestCase):
     def setUp(self):
+        # A camada off-chain (N05) é opt-in; estes testes cobrem o comportamento padrão,
+        # mesmo que PISTIS_OFFCHAIN=1 esteja no ambiente (revisão N05, ponto 6).
+        env = patch.dict("os.environ", {"PISTIS_OFFCHAIN": ""})
+        env.start()
+        self.addCleanup(env.stop)
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.root = Path(self.temp.name)
@@ -421,10 +426,11 @@ class ApplicationTests(unittest.TestCase):
                 module = importlib.import_module(f"tests.{role}.{path.stem}")
                 self.assertTrue(hasattr(module.main, "__wrapped__"), str(path))
                 count += 1
-        # 29 = 28 scripts de operação anteriores + depositante/consult_policy.py
+        # 30 = 28 scripts de operação anteriores + depositante/consult_policy.py
         # (consulta de linha de comando da T03, instrumentada, mas não exposta no
-        # OPERATIONS da API web).
-        self.assertEqual(count, 29)
+        # OPERATIONS da API web) + tomador/present_credential.py (VP do Tomador para o
+        # Loan Broker, N05; canal off-chain por arquivo, também fora do OPERATIONS).
+        self.assertEqual(count, 30)
 
     def test_domain_uses_only_selected_catalog_rules(self):
         rule = json.loads(self.rules.read_text(encoding="utf-8"))

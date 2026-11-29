@@ -1,5 +1,6 @@
 """Credential issuer use cases."""
 
+from src.pistis.application import offchain
 from src.pistis.application.common import integer, text_hex
 from src.pistis.application.credentials import account_credentials, describe_credential, snapshot
 
@@ -14,9 +15,17 @@ def credential(ctx, values, tx_type):
         "TransactionType": tx_type, "Subject": values.get("subject_address") or ctx.address(role),
         "CredentialType": text_hex(kind),
     }
-    if tx_type == "CredentialCreate" and values.get("expiration"):
+    summary = None
+    if tx_type == "CredentialCreate" and role == "borrower" and offchain.enabled(values):
+        # N05: DID do Emissor, VC cifrada no armazenamento, URI e Expiration = validUntil
+        fields, summary = offchain.issuance_fields(ctx, role, tx["Subject"], kind)
+        tx.update(fields)
+        if values.get("expiration"):  # vale o validUntil da VC; avisar em vez de ignorar
+            summary["expiration_informada_ignorada"] = values["expiration"]
+    elif tx_type == "CredentialCreate" and values.get("expiration"):
         tx["Expiration"] = integer(values["expiration"])
-    return ctx.send("credential_issuer", tx)
+    result = ctx.send("credential_issuer", tx)
+    return {**result, "offchain": summary} if summary else result
 
 
 def issue_credential(ctx, values):
@@ -24,7 +33,8 @@ def issue_credential(ctx, values):
     if request is None or request["status"] != "pending" or request["issuer"] != ctx.address("credential_issuer"):
         raise ValueError("Selecione um pedido pendente para este Emissor.")
     result = credential(ctx, {"subject_role": request["subject_role"], "subject_address": request["subject"],
-                             "credential_type": request["credential_type"], "expiration": values.get("expiration", "")}, "CredentialCreate")
+                             "credential_type": request["credential_type"], "expiration": values.get("expiration", ""),
+                             "offchain": values.get("offchain"), "sem_uri": values.get("sem_uri")}, "CredentialCreate")
     ctx.requests.change(request["id"], status="issued", hash=result["hash"])
     return result
 

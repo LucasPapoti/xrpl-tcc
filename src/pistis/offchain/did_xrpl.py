@@ -74,9 +74,12 @@ O cliente do ledger é injetado (``ledger``) com dois métodos:
 ``src.pistis.infrastructure.ledger.Ledger``.
 """
 
+import copy
 import hashlib
 import json
 import time
+
+import base58
 
 from .did import (
     METHODOLOGY_SERVICE_TYPE, LEGACY_METHODOLOGY_SERVICE_TYPE, network_from_server_info,
@@ -87,6 +90,7 @@ from .vc import canonical
 
 XLS40_FIELD_MAX_BYTES = 256
 DEFAULT_MAX_DOCUMENT_BYTES = 64 * 1024
+SHA256_MULTIHASH_PREFIX = b"\x12\x20"  # multihash sha2-256, 32 bytes
 
 
 class DIDResolutionError(Exception):
@@ -111,6 +115,22 @@ class DIDPublishError(RuntimeError):
 def document_digest(document):
     data = canonical(document)
     return data, hashlib.sha256(data).digest()
+
+
+def digest_multibase(data):
+    """``digestMultibase`` (VC DM 2.0): multibase base58btc (``z``) do multihash sha2-256."""
+    return "z" + base58.b58encode(SHA256_MULTIHASH_PREFIX + hashlib.sha256(data).digest()).decode()
+
+
+def check_digest_multibase(data, value):
+    """True se ``value`` (``z`` + multihash sha2-256) é o resumo de ``data``."""
+    try:
+        raw = base58.b58decode(value[1:]) if isinstance(value, str) and value[:1] == "z" else b""
+    except ValueError:
+        raw = b""
+    if raw[:2] != SHA256_MULTIHASH_PREFIX or len(raw) != 34:
+        raise DIDIntegrityError(f"digestMultibase fora do formato z+multihash sha2-256: {value!r}")
+    return raw[2:] == hashlib.sha256(data).digest()
 
 
 def _field_hex(value, name):
@@ -212,7 +232,20 @@ class XrplDIDRegistry:
         self.store = store
         self.network = network_label(network)
         self.max_document_bytes = max_document_bytes
+        self.ledger_index = "validated"  # ledger padrão de resolve/verify_key
         self.last_timings = {}
+
+    def at_ledger(self, ledger_index):
+        """Cópia que resolve sempre no ledger ``ledger_index`` (N05).
+
+        Usada pelo Loan Broker para ler o DID do emissor, o do titular e a Credential
+        no mesmo ledger validado e gravar esse ledger na trilha de auditoria
+        (``verify_key``, chamado por ``vc.verify_presentation``, passa a usá-lo).
+        """
+        pinned = copy.copy(self)
+        pinned.ledger_index = ledger_index
+        pinned.last_timings = {}
+        return pinned
 
     # --- conferências -------------------------------------------------------------------
 
@@ -299,9 +332,11 @@ class XrplDIDRegistry:
         return {"node": self.ledger.did_entry(account, ledger_index),
                 "ledger_index": None, "ledger_hash": None, "validated": None}
 
-    def resolve_with_metadata(self, did, ledger_index="validated"):
+    def resolve_with_metadata(self, did, ledger_index=None):
         """Documento e metadados (URI, sha256, PreviousTxnID/LgrSeq do objeto DID e o
-        ``ledger_index``/``ledger_hash`` do ledger em que foi lido)."""
+        ``ledger_index``/``ledger_hash`` do ledger em que foi lido). Sem
+        ``ledger_index``, usa o do registro (``validated``, ou o de ``at_ledger``)."""
+        ledger_index = self.ledger_index if ledger_index is None else ledger_index
         account = self._account_of(did)
         t0 = time.perf_counter()
         entry = self._did_entry(account, ledger_index)
@@ -355,7 +390,7 @@ class XrplDIDRegistry:
                                         "ledger_hash": entry["ledger_hash"],
                                         "document_bytes": len(data)}}
 
-    def resolve(self, did, ledger_index="validated"):
+    def resolve(self, did, ledger_index=None):
         return self.resolve_with_metadata(did, ledger_index)["didDocument"]
 
     def verify_key(self, method_id, relationship):
@@ -376,30 +411,50 @@ def publish_methodology(store, methodology):
     return store.put(canonical(methodology))
 
 
-def methodology_endpoint(document):
+def methodology_service(document):
     for service in document.get("service") or []:
         if service.get("type") in (METHODOLOGY_SERVICE_TYPE, LEGACY_METHODOLOGY_SERVICE_TYPE):
-            return service.get("serviceEndpoint")
+            return service
     return None
 
 
-def resolve_methodology(registry, did):
+def methodology_endpoint(document):
+    service = methodology_service(document)
+    return service.get("serviceEndpoint") if service else None
+
+
+def resolve_methodology_with_metadata(registry, did, document=None):
     """Metodologia do Emissor recuperada só a partir do ledger (DID) e do armazenamento.
 
-    Integridade: só a do URI (o CID, com ``ipfs://``; o sha256, com ``pistis-cas://``).
-    O serviço não traz resumo próprio (``digestMultibase``) e o claim ``methodology``
-    da VC não é comparado com o ``serviceEndpoint`` (pendência registrada para a N05).
+    Integridade: a do URI (o CID, com ``ipfs://``; o sha256, com ``pistis-cas://``) e,
+    se o serviço trouxer ``digestMultibase`` (N05), também a do resumo próprio, que
+    independe do armazenamento: resumo que não confere dá ``DIDIntegrityError``.
     O tipo de serviço ``CreditMethodology`` é do projeto (não consta do DID Spec
     Registries do W3C); o ``type`` interno do documento de metodologia é outro campo.
+    ``document``: documento DID já resolvido (evita uma segunda leitura do ledger).
     """
-    uri = methodology_endpoint(registry.resolve(did))
+    service = methodology_service(document if document is not None else registry.resolve(did))
+    uri = (service or {}).get("serviceEndpoint")
     if not uri:
         raise DIDResolutionError(f"DID {did} não declara serviço {METHODOLOGY_SERVICE_TYPE}")
     data = bounded_get(registry.store, uri, getattr(registry, "max_document_bytes", None))
-    return uri, json.loads(data.decode("utf-8"))
+    digest = service.get("digestMultibase")
+    if digest is not None and not check_digest_multibase(data, digest):
+        raise DIDIntegrityError(f"metodologia em {uri} não confere com o digestMultibase "
+                                f"do DID {did}")
+    return {"uri": uri, "document": json.loads(data.decode("utf-8")), "bytes": len(data),
+            "digestMultibase": digest, "digest_conferido": digest is not None}
+
+
+def resolve_methodology(registry, did):
+    """``(uri, documento)`` da metodologia; ver ``resolve_methodology_with_metadata``."""
+    out = resolve_methodology_with_metadata(registry, did)
+    return out["uri"], out["document"]
 
 
 __all__ = ["XrplDIDRegistry", "RpcLedger", "DIDResolutionError", "DIDNotFound",
            "DIDIntegrityError", "DIDPublishError", "publish_methodology",
-           "resolve_methodology", "methodology_endpoint", "document_digest", "bounded_get",
-           "XLS40_FIELD_MAX_BYTES", "DEFAULT_MAX_DOCUMENT_BYTES"]
+           "resolve_methodology", "resolve_methodology_with_metadata", "methodology_endpoint",
+           "methodology_service", "document_digest", "digest_multibase",
+           "check_digest_multibase", "bounded_get", "XLS40_FIELD_MAX_BYTES",
+           "DEFAULT_MAX_DOCUMENT_BYTES"]

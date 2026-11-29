@@ -1,11 +1,18 @@
 """Borrower use cases."""
 
 from src.pistis.application.common import drops
-from src.pistis.application import credentials, proposals
+from src.pistis.application import credentials, offchain, proposals
 
 
 def accept_credential(ctx, values):
-    return credentials.accept_credential(ctx, "borrower", values)
+    result = credentials.accept_credential(ctx, "borrower", values)
+    if offchain.enabled(values):  # N05: o Tomador publica o DID ao aceitar
+        try:
+            did = offchain.publish_holder_did(ctx, "borrower")
+        except Exception as exc:  # noqa: BLE001 -- o aceite já foi validado; não o perder
+            did = {"erro": f"{type(exc).__name__}: {exc}"}
+        result = {**result, "did": did}
+    return result
 
 
 def request_credential(ctx, values):

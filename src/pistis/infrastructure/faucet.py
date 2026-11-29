@@ -21,7 +21,16 @@ class FaucetDisabled(RuntimeError):
 
 
 class FaucetError(RuntimeError):
-    pass
+    """Resposta de erro do faucet; ``status_code`` e ``retry_after`` (s) quando informados.
+
+    Quem chama decide se espera e repete (por exemplo, HTTP 429/503 com ``Retry-After``),
+    sem contornar o limite do faucet (N08)."""
+
+    def __init__(self, message, status_code=None, retry_after=None, limits=None):
+        super().__init__(message)
+        self.status_code = status_code
+        self.retry_after = retry_after
+        self.limits = limits or {}  # cabeçalhos RateLimit-*/Retry-After da resposta
 
 
 def enabled(profile=None):
@@ -48,7 +57,19 @@ def fund(address, profile=None, session=None, timeout=60):
         import requests as session
     response = session.post(profile.faucet_url, json={"destination": address}, timeout=timeout)
     if response.status_code >= 400:
-        raise FaucetError(f"faucet {profile.faucet_url}: HTTP {response.status_code}")
+        retry_after = None
+        try:
+            retry_after = float((getattr(response, "headers", None) or {}).get("Retry-After"))
+        except (TypeError, ValueError):
+            retry_after = None
+        headers = getattr(response, "headers", None) or {}
+        limits = {k: v for k, v in headers.items()
+                  if k.lower().startswith(("ratelimit", "x-ratelimit", "retry-after"))}
+        detail = (getattr(response, "text", "") or "")[:200].replace(chr(10), " ")
+        raise FaucetError(f"faucet {profile.faucet_url}: HTTP {response.status_code}"
+                          + (f" {detail}" if detail else ""),
+                          status_code=response.status_code, retry_after=retry_after,
+                          limits=limits)
     return response.json()
 
 

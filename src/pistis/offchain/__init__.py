@@ -8,19 +8,23 @@ Tudo aqui roda localmente, sem nó XRPL:
 - a prova das VCs/VPs é uma simplificação do DataIntegrityProof
   eddsa-rdfc-2022 (Ed25519 sobre JSON canônico ordenado, sem canonicalização
   RDF);
-- o armazenamento é local e endereçado por conteúdo (sha256 do texto cifrado)
-  e faz as vezes do IPFS; não é IPFS.
+- o armazenamento padrão (``PISTIS_STORE=cas``) é local e endereçado por
+  conteúdo (sha256 do texto cifrado) e faz as vezes do IPFS; com
+  ``PISTIS_STORE=ipfs`` (N03) os documentos cifrados vão para um nó IPFS real
+  (kubo, ``IPFS_API``) pelo ``IpfsStore``, com a mesma interface put/get.
 """
 
 from .did import Identity, LocalDIDRegistry, did_for
-from .storage import ContentStore, decrypt_from_holder, encrypt_for_holder
+from .ipfs import IpfsError, IpfsIntegrityError, IpfsStore, IpfsTimeout, IpfsUnavailable
+from .storage import ContentStore, decrypt_from_holder, encrypt_for_holder, make_store
 from .vc import (
     VerificationError, create_presentation, issue_credit_eligibility,
     verify_presentation,
 )
 
 __all__ = [
-    "Identity", "LocalDIDRegistry", "did_for", "ContentStore",
+    "Identity", "LocalDIDRegistry", "did_for", "ContentStore", "IpfsStore",
+    "IpfsError", "IpfsUnavailable", "IpfsTimeout", "IpfsIntegrityError", "make_store",
     "encrypt_for_holder", "decrypt_from_holder", "VerificationError",
     "issue_credit_eligibility", "create_presentation", "verify_presentation",
 ]

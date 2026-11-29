@@ -2,10 +2,12 @@
 
 O repositório faz as vezes do IPFS: o nome do arquivo é o sha256 do texto
 cifrado e o URI da Credential (XLS-70) é pistis-cas://sha256/<hex>.
+O IPFS real fica em ``ipfs.py`` (``IpfsStore``); ``make_store`` escolhe entre os dois.
 """
 
 import hashlib
 import json
+import os
 from pathlib import Path
 
 from nacl.public import SealedBox
@@ -53,3 +55,35 @@ class ContentStore:
         if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError("conteúdo não confere com o resumo do URI")
         return data
+
+
+def make_store(root=None, env=None):
+    """Escolhe o armazenamento pela variável ``PISTIS_STORE`` (lida de ``env`` ou do ambiente).
+
+    - ``cas`` (padrão): ``ContentStore(root)``; ``root`` vem do argumento ou de
+      ``PISTIS_CAS_ROOT``;
+    - ``ipfs``: ``IpfsStore(IPFS_API)``, com ``IPFS_API_TOKEN`` e ``IPFS_TIMEOUT``
+      (segundos, padrão 30) opcionais. Com ``env=`` explícito, nada é lido de
+      ``os.environ``.
+
+    Contrato de exceções comum às duas lojas: URI mal formado e conteúdo que não
+    confere com o URI dão ``ValueError`` (no IPFS, ``IpfsIntegrityError`` também é
+    ``ValueError``). Já o objeto ausente difere: ``FileNotFoundError`` no CAS e
+    ``IpfsError`` no IPFS (``IpfsUnavailable``/``IpfsTimeout`` para falha do nó).
+
+    Não carrega o ``.env``: quem chama (``settings.py``, ``tests/utils/common.py``) já o faz.
+    """
+    env = os.environ if env is None else env
+    kind = (env.get("PISTIS_STORE") or "cas").strip().lower()
+    if kind == "cas":
+        root = root or env.get("PISTIS_CAS_ROOT")
+        if not root:
+            raise ValueError("PISTIS_STORE=cas exige root (argumento ou PISTIS_CAS_ROOT)")
+        return ContentStore(root)
+    if kind == "ipfs":
+        from .ipfs import DEFAULT_API, IpfsStore
+        timeout = env.get("IPFS_TIMEOUT")
+        return IpfsStore(env.get("IPFS_API") or DEFAULT_API,
+                         timeout=float(timeout) if timeout else 30,
+                         token=env.get("IPFS_API_TOKEN") or "")
+    raise ValueError(f"PISTIS_STORE desconhecido: {kind!r} (use cas ou ipfs)")

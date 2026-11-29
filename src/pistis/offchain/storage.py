@@ -8,11 +8,13 @@ O IPFS real fica em ``ipfs.py`` (``IpfsStore``); ``make_store`` escolhe entre os
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 
 from nacl.public import SealedBox
 
 URI_PREFIX = "pistis-cas://sha256/"
+_SHA256_HEX = re.compile(r"^[0-9a-f]{64}$")
 XLS70_URI_MAX_BYTES = 256
 
 
@@ -47,11 +49,17 @@ class ContentStore:
         uri_hex(uri)  # garante o limite do campo URI
         return uri
 
-    def get(self, uri):
+    def get(self, uri, max_bytes=None):
+        """Bytes do URI; ``max_bytes`` recusa (``ValueError``) objeto maior, antes de ler."""
         if not uri.startswith(URI_PREFIX):
             raise ValueError(f"URI fora do esquema {URI_PREFIX}: {uri}")
         digest = uri[len(URI_PREFIX):]
-        data = (self.root / f"{digest}.bin").read_bytes()
+        if not _SHA256_HEX.match(digest):  # o URI pode vir do ledger (de terceiros)
+            raise ValueError(f"resumo do URI não é sha256 em hex minúsculo: {uri}")
+        path = self.root / f"{digest}.bin"
+        if max_bytes is not None and path.stat().st_size > max_bytes:
+            raise ValueError(f"objeto {uri} excede o máximo de {max_bytes} bytes")
+        data = path.read_bytes()
         if hashlib.sha256(data).hexdigest() != digest:
             raise ValueError("conteúdo não confere com o resumo do URI")
         return data

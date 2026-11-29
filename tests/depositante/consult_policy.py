@@ -123,7 +123,7 @@ def _dids(issuers, registry_path):
             out.append({"Issuer": issuer, "did": did, "resolvido": False})
             continue
         services = [s["serviceEndpoint"] for s in document.get("service", [])
-                    if s.get("type") == "PistisCreditMethodology"]
+                    if s.get("type") in ("CreditMethodology", "PistisCreditMethodology")]
         out.append({"Issuer": issuer, "did": did, "resolvido": True,
                     "assertionMethod": document.get("assertionMethod"),
                     "metodologia": services[0] if services else None})

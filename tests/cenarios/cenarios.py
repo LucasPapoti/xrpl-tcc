@@ -17,7 +17,7 @@ from nacl.exceptions import CryptoError
 from src.pistis.offchain import (
     ContentStore, Identity, LocalDIDRegistry, create_presentation,
     decrypt_from_holder, encrypt_for_holder, issue_credit_eligibility,
-    verify_presentation,
+    verify_presentation, verify_presentation_on_ledger,
 )
 from src.pistis.offchain.storage import uri_hex
 from src.pistis.offchain.vc import xrpl_expiration
@@ -879,10 +879,14 @@ def p03(ctx):
     vc = decrypt_from_holder(a["store"].get(A.decode_hex(node["URI"])), borrower_id.signing_key)
     challenge = secrets.token_hex(16)
     vp = create_presentation(vc, borrower_id, challenge, broker_id.did)
-    on_chain = {"Issuer": node["Issuer"], "Subject": node["Subject"],
-                "CredentialType": node["CredentialType"]}
+    on_chain = {k: node.get(k) for k in ("Issuer", "Subject", "CredentialType", "Flags",
+                                         "Expiration")}
+    leitura = None
     try:
-        subject = verify_presentation(vp, a["registry"], challenge, broker_id.did, on_chain)
+        # Credential buscada no ledger validado (existência, lsfAccepted, Expiration)
+        leitura = verify_presentation_on_ledger(vp, a["registry"], challenge, broker_id.did,
+                                                L.rpc)
+        subject = leitura["credentialSubject"]
         lido = {k: subject.get(k) for k in ("riskClass", "recommendedLimit", "maxTermDays",
                                             "methodology")}
         resultado = "VP aceita"
@@ -891,11 +895,15 @@ def p03(ctx):
     adulterada = create_presentation(vc, borrower_id, challenge, broker_id.did)
     adulterada["verifiableCredential"][0]["credentialSubject"]["riskClass"] = "A"
     try:
-        verify_presentation(adulterada, a["registry"], challenge, broker_id.did, on_chain)
+        verify_presentation_on_ledger(adulterada, a["registry"], challenge, broker_id.did,
+                                      L.rpc)
         adult = "aceita (falha)"
     except Exception:  # noqa: BLE001
         adult = "rejeitada"
     reg["evidencias"] = {"credential_index": cidx, "correspondencia_on_chain": on_chain,
+                         "ledger_validado_da_credential": (
+                             {k: leitura[k] for k in ("ledger_index", "ledger_hash",
+                                                      "close_time")} if leitura else None),
                          "resultado": resultado, "conteudo_lido_pelo_Loan_Broker": lido,
                          "VC_adulterada_riskClass_A": adult,
                          "offline": ctx.get("unittest_offchain")}

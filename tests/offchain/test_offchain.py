@@ -9,11 +9,12 @@ from pathlib import Path
 from nacl.exceptions import CryptoError
 
 from src.pistis.offchain import (
-    ContentStore, Identity, LocalDIDRegistry, VerificationError,
+    LSF_ACCEPTED, ContentStore, Identity, LocalDIDRegistry, VerificationError,
     create_presentation, decrypt_from_holder, encrypt_for_holder,
     issue_credit_eligibility, verify_presentation,
 )
 from src.pistis.offchain.storage import uri_hex
+from src.pistis.offchain.vc import xrpl_expiration
 
 CREDENTIAL_TYPE = "PISTIS:CREDIT-ELIG:B:v1"
 CLAIMS = {"riskClass": "B",
@@ -44,8 +45,11 @@ class OffchainTest(unittest.TestCase):
             "2026-11-25T00:00:00Z", "2027-05-24T00:00:00Z")
         self.ciphertext = encrypt_for_holder(self.vc, self.borrower.signing_key.verify_key)
         self.uri = self.store.put(self.ciphertext)
-        self.on_chain = {"Issuer": self.issuer.account, "Subject": self.borrower.account,
-                         "CredentialType": CREDENTIAL_TYPE.encode().hex().upper()}
+        # objeto Credential (ledger_entry) simulado: aceito e com Expiration = validUntil
+        self.on_chain = {"LedgerEntryType": "Credential", "Issuer": self.issuer.account,
+                         "Subject": self.borrower.account,
+                         "CredentialType": CREDENTIAL_TYPE.encode().hex().upper(),
+                         "Flags": LSF_ACCEPTED, "Expiration": xrpl_expiration(self.vc)}
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -104,10 +108,41 @@ class OffchainTest(unittest.TestCase):
         with self.assertRaisesRegex(VerificationError, "titular"):
             self.verify(vp)
 
+    def test_presentation_without_credential_rejected(self):
+        with self.assertRaisesRegex(VerificationError, "obrigatória"):
+            verify_presentation(self.presentation(), self.registry, "nonce-123", DOMAIN,
+                                None, NOW)
+
     def test_mismatch_with_on_chain_credential_rejected(self):
         self.on_chain["Issuer"] = self.outsider.account
         with self.assertRaisesRegex(VerificationError, "on-chain"):
             self.verify(self.presentation())
+
+    def test_credential_not_accepted_rejected(self):
+        self.on_chain["Flags"] = 0  # CredentialCreate sem CredentialAccept
+        with self.assertRaisesRegex(VerificationError, "lsfAccepted"):
+            self.verify(self.presentation())
+
+    def test_credential_expired_on_ledger_rejected(self):
+        vp = self.presentation()
+        exp = self.on_chain["Expiration"]
+        self.on_chain["Expiration"] = exp - 10 * 86400  # Credential expira antes da VC
+        with self.assertRaisesRegex(VerificationError, "expirada"):
+            self.verify(vp, now=datetime(2027, 5, 20, tzinfo=timezone.utc))
+        # o horário do ledger (close_time) prevalece sobre o "now" informado
+        with self.assertRaisesRegex(VerificationError, "expirada"):
+            verify_presentation(vp, self.registry, "nonce-123", DOMAIN, self.on_chain, NOW,
+                                ledger_time=exp)
+        self.assertEqual(verify_presentation(vp, self.registry, "nonce-123", DOMAIN,
+                                             self.on_chain, NOW,
+                                             ledger_time=exp - 10 * 86400)["riskClass"], "B")
+
+    def test_object_that_is_not_a_credential_rejected(self):
+        for bad in ({k: v for k, v in self.on_chain.items() if k != "LedgerEntryType"},
+                    dict(self.on_chain, LedgerEntryType="DID")):
+            with self.assertRaisesRegex(VerificationError, "não é uma Credential"):
+                verify_presentation(self.presentation(), self.registry, "nonce-123", DOMAIN,
+                                    bad, NOW)
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ from dotenv import dotenv_values
 from src.pistis.offchain import (
     ContentStore, Identity, LocalDIDRegistry, create_presentation,
     decrypt_from_holder, encrypt_for_holder, issue_credit_eligibility,
-    verify_presentation,
+    LSF_ACCEPTED, verify_presentation,
 )
 from src.pistis.offchain.storage import uri_hex
 from src.pistis.offchain.vc import parse_time, xrpl_expiration
@@ -60,8 +60,11 @@ def main(out):
     vp = create_presentation(holder_vc, borrower, "nonce-demo-0001",
                              broker.did, created="2026-11-26T12:00:00Z")
     write(out / "vp.json", vp)
-    on_chain = {"Issuer": create["Account"], "Subject": create["Subject"],
-                "CredentialType": create["CredentialType"]}  # objeto Credential
+    # Sem nó: o objeto Credential é simulado a partir do CredentialCreate, já com o
+    # CredentialAccept (lsfAccepted). Com nó, use verify_presentation_on_ledger.
+    on_chain = {"LedgerEntryType": "Credential", "Issuer": create["Account"],
+                "Subject": create["Subject"], "CredentialType": create["CredentialType"],
+                "Expiration": create["Expiration"], "Flags": LSF_ACCEPTED, "URI": create["URI"]}
     subject = verify_presentation(vp, registry, "nonce-demo-0001", broker.did,
                                   on_chain, now=parse_time("2026-11-26T12:00:00Z"))
     write(out / "verificacao-loan-broker.json", {"aceita": True, "credentialSubject": subject})

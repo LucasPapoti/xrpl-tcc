@@ -1,31 +1,115 @@
-"""DID mockado: did:xrpl:<rede>:<conta>, resolvido de um registro JSON local.
+"""Identificadores did:xrpl, chaves do DID e o registro LOCAL (simulado) de DIDs.
 
-Não é XLS-40: nenhum DIDSet é submetido; o documento existe só no arquivo.
+- ``did_for``/``account_of``/``parse_did`` seguem a sintaxe do XLS-40:
+  ``did:xrpl:<network-id>:<xrpl-specific-idstring>``. O ``network-id`` é o
+  chain ID da rede (NetworkID do XLS-37) e o idstring é o AccountID (endereço
+  clássico) ou o hex da chave pública mestra da conta.
+- ``LocalDIDRegistry`` é o resolvedor simulado da T05 (arquivo JSON, nenhum
+  ``DIDSet``); segue para os testes sem nó. O registro on-chain (objeto ``DID``
+  do XLS-40 + documento no IPFS) é o ``XrplDIDRegistry`` de ``did_xrpl.py`` (N04).
+
+Convenção de rede (N04; fonte: XLS-40 "Final", XRPLF/XRPL-Standards,
+``XLS-0040-decentralized-identity/README.md``, lido em 28/11/2026):
+
+==================  ==========  ================================================
+Ambiente            network-id  Observação
+==================  ==========  ================================================
+mainnet             ``0``       NetworkID 0
+testnet             ``1``       NetworkID 1 (os exemplos do XLS-40 usam ``1``)
+devnet              ``2``       NetworkID 2
+rede privada (N07)  ``77``      ``[network_id] 77`` nos validadores do fork
+nó standalone       standalone  sem ``[network_id]``: o NetworkID efetivo seria 0,
+                                o da mainnet. Para o DID não se confundir com um
+                                da mainnet (nem ser resolvido contra ela), o nó
+                                local usa o rótulo ``standalone``. É um desvio
+                                deliberado da sintaxe (o XLS-40 prevê um chain
+                                ID numérico) e só vale no nó local.
+==================  ==========  ================================================
+
+Nomes (``"testnet"``, ``"privada"`` etc.) e inteiros são normalizados para o
+número; o DID guarda sempre o número (ou ``standalone``).
 """
 
 import json
+import re
 from dataclasses import dataclass
 from pathlib import Path
 
 import base58
 from nacl.signing import SigningKey, VerifyKey
 from xrpl.constants import CryptoAlgorithm
+from xrpl.core.addresscodec import is_valid_classic_address
+from xrpl.core.keypairs import derive_classic_address
 from xrpl.wallet import Wallet
 
-DEFAULT_NETWORK = "standalone"
+STANDALONE = "standalone"
+DEFAULT_NETWORK = STANDALONE
+NETWORK_IDS = {"mainnet": 0, "testnet": 1, "devnet": 2,
+               "privada": 77}  # 77 = [network_id] da rede privada da N07; virá do perfil (N09)
 ED25519_MULTICODEC = b"\xed\x01"
 X25519_MULTICODEC = b"\xec\x01"
+METHODOLOGY_SERVICE_TYPE = "CreditMethodology"
+LEGACY_METHODOLOGY_SERVICE_TYPE = "PistisCreditMethodology"  # T05 (registro local)
+_PUBLIC_KEY_HEX = re.compile(r"^(02|03|ED)[0-9A-F]{64}$")
+
+
+def network_label(network=DEFAULT_NETWORK):
+    """network-id do DID: inteiro, nome conhecido, número em texto ou ``standalone``."""
+    if isinstance(network, bool):
+        raise ValueError(f"rede inválida: {network!r}")
+    if isinstance(network, int):
+        if network < 0 or network > 0xFFFFFFFF:
+            raise ValueError(f"NetworkID fora do intervalo UInt32: {network}")
+        return str(network)
+    text = str(network).strip().lower()
+    if text == STANDALONE:
+        return STANDALONE
+    if text in NETWORK_IDS:
+        return str(NETWORK_IDS[text])
+    if text.isdigit():
+        return network_label(int(text))
+    raise ValueError(f"rede desconhecida para did:xrpl: {network!r} "
+                     f"(use {sorted(NETWORK_IDS)}, um NetworkID ou {STANDALONE!r})")
+
+
+def network_from_server_info(info):
+    """network-id do nó a partir do ``server_info.info`` (``standalone`` se não houver).
+
+    Limitação (revisão N04): a falta de ``network_id`` só diz que o nó não tem
+    ``[network_id]`` configurado; um nó da mainnet sem a seção também não mostra o
+    campo (NetworkID efetivo 0). Serve para o nó local desta PoC; nas demais redes a
+    rede deve vir do perfil (N09), e ``standalone`` só quando o perfil o declarar.
+    """
+    network_id = info.get("network_id")
+    return STANDALONE if network_id is None else network_label(int(network_id))
 
 
 def did_for(account, network=DEFAULT_NETWORK):
-    return f"did:xrpl:{network}:{account}"
+    return f"did:xrpl:{network_label(network)}:{account}"
+
+
+def parse_did(did):
+    """(network-id, AccountID) de um did:xrpl; aceita o idstring como chave pública."""
+    parts = did.split(":") if isinstance(did, str) else []
+    if len(parts) != 4 or parts[:2] != ["did", "xrpl"] or not parts[2] or not parts[3]:
+        raise ValueError(f"DID fora do formato did:xrpl:<rede>:<conta>: {did}")
+    network = network_label(parts[2])
+    if network != parts[2]:
+        raise ValueError(f"network-id não canônico em {did} (esperado {network})")
+    idstring = parts[3]
+    if is_valid_classic_address(idstring):
+        return network, idstring
+    if _PUBLIC_KEY_HEX.match(idstring.upper()):
+        return network, derive_classic_address(idstring.upper())
+    raise ValueError(f"idstring do DID não é AccountID nem chave pública: {did}")
 
 
 def account_of(did):
-    parts = did.split(":")
-    if len(parts) != 4 or parts[:2] != ["did", "xrpl"]:
-        raise ValueError(f"DID fora do formato did:xrpl:<rede>:<conta>: {did}")
-    return parts[3]
+    return parse_did(did)[1]
+
+
+def network_of(did):
+    return parse_did(did)[0]
 
 
 def multibase(prefix, raw):
@@ -41,7 +125,7 @@ def verify_key_from_multibase(value):
 
 @dataclass
 class Identity:
-    """Conta XRPL Ed25519 e a chave usada no DID mockado (a mesma da conta)."""
+    """Conta XRPL Ed25519 e a chave do DID (a mesma da conta)."""
 
     account: str
     signing_key: SigningKey
@@ -90,13 +174,13 @@ class Identity:
         }
         if methodology:
             doc["service"] = [{"id": f"{self.did}#metodologia",
-                               "type": "PistisCreditMethodology",
+                               "type": METHODOLOGY_SERVICE_TYPE,
                                "serviceEndpoint": methodology}]
         return doc
 
 
 class LocalDIDRegistry:
-    """Registro local {did: documento}. Faz as vezes do resolvedor did:xrpl."""
+    """Registro local {did: documento} (simulado, sem ledger). Ver ``XrplDIDRegistry``."""
 
     def __init__(self, path):
         self.path = Path(path)

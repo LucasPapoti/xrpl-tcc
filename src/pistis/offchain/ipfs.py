@@ -326,11 +326,18 @@ class IpfsStore:
         uri_hex(uri)  # limite do campo URI; com CIDv1 sha256 o URI tem sempre 66 bytes
         return uri
 
-    def get(self, uri):
+    def get(self, uri, max_bytes=None):
+        """Bytes do CID conferidos; com ``max_bytes`` o ``cat`` lê no máximo
+        ``max_bytes + 1`` bytes (``length``) e o excesso dá ``IpfsIntegrityError``."""
         cid = cid_from_uri(uri)
         info = parse_cid(cid)
-        resp = self._post("cat", {"arg": cid, **self._kubo_timeout()})
+        params = {"arg": cid, **self._kubo_timeout()}
+        if max_bytes is not None:
+            params["length"] = str(int(max_bytes) + 1)
+        resp = self._post("cat", params)
         data = resp.content
+        if max_bytes is not None and len(data) > max_bytes:
+            raise IpfsIntegrityError(f"objeto {cid} excede o máximo de {max_bytes} bytes")
         announced = resp.headers.get("X-Content-Length")
         if announced is not None and (not announced.isdigit() or int(announced) != len(data)):
             raise IpfsError(f"cat de {cid} truncado ou incompleto: {len(data)} bytes lidos, "

@@ -2,8 +2,9 @@
 
 Tudo aqui roda localmente, sem nó XRPL:
 - o documento DID é gerado e resolvido de um registro JSON local; NÃO é um
-  objeto DID (XLS-40) no ledger, pois o amendment DID não está habilitado no
-  nó da PoC;
+  objeto DID (XLS-40) no ledger. O amendment DID está habilitado no nó local
+  desde a N01 (DIDSet/DIDDelete validados), mas esta camada ainda não o usa;
+  a migração para o ledger é das tarefas N04/N05;
 - a prova das VCs/VPs é uma simplificação do DataIntegrityProof
   eddsa-rdfc-2022 (Ed25519 sobre JSON canônico ordenado, sem canonicalização
   RDF);

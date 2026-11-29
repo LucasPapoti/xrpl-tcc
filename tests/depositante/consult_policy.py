@@ -5,8 +5,9 @@ A partir apenas do VaultID, reconstitui com chamadas RPC públicas:
 2. o domínio de Depositantes (DomainID das cotas, no MPTokenIssuance) e os pares
    aceitos de cada domínio, com o proprietário e a classe lida do tipo;
 3. DIDs dos Emissores e metodologias -- SOMENTE pelo registro local simulado da
-   camada off-chain (src/pistis/offchain); o amendment DID (XLS-40) não está
-   habilitado no nó, então esta etapa não vem do ledger;
+   camada off-chain (src/pistis/offchain); esta etapa ainda não vem do ledger
+   (o amendment DID (XLS-40) está habilitado no nó local desde a N01, mas a
+   integração dos DIDs on-chain é das tarefas N04/N05);
 4. os empréstimos do(s) LoanBroker(s) do Vault, com o par registrado em cada um
    (CredentialIssuer/CredentialType);
 5. o histórico (account_tx) de PermissionedDomainSet/Delete dos proprietários

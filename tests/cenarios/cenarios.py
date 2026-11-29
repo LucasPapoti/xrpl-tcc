@@ -585,7 +585,8 @@ def a04(ctx):
     reg["evidencias"]["verificacoes"] = checks
     reg["observacoes"].append(
         "Etapa 3 (DIDs e metodologias) atendida só pelo registro DID local simulado da T05; "
-        "o amendment DID (XLS-40) não está habilitado no nó. Por isso o cenário é PARCIAL.")
+        "o amendment DID (XLS-40) está habilitado no nó desde a N01, mas a integração dos "
+        "DIDs on-chain é da N04/N05. Por isso o cenário é PARCIAL.")
     reg["transacao_examinada"] = {"tipo": "consulta RPC somente leitura",
                                   "ledger_index": L.validated_ledger()["ledger_index"]}
     ok = all(checks.values())

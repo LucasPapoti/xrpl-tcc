@@ -41,3 +41,4 @@ todo.txt
 
 # Saida local da bateria de cenarios (T03)
 /tests/cenarios/output/
+/tests/redes/output/

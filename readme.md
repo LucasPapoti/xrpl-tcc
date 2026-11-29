@@ -152,7 +152,7 @@ docker exec xrpld-local /usr/local/bin/xrpld \
   server_info --conf=/etc/xrpld/xrpld.cfg
 ```
 
-Aguarde o estado `full` e os dois serviços em execução. A seção `[features]` de `docker/xrpld.cfg` habilita localmente `PistisLending` e suas dependências. O entrypoint já está incluído na imagem; não é necessário um Dockerfile local.
+Aguarde o estado `full` e os dois serviços em execução. A seção `[features]` de `docker/xrpld.cfg` habilita localmente `PistisLending` e suas dependências, e também o `DID` (XLS-40), para `DIDSet`/`DIDDelete` (sem ele, essas transações dão `temDISABLED`). Os `[features]` entram como *presets* das regras, então o RPC `feature` continua mostrando `enabled:false`; um volume já existente passa a aceitar o `DID` só com o reinício do nó, sem apagar o ledger. O entrypoint já está incluído na imagem; não é necessário um Dockerfile local.
 
 
 | Interface | Endereço |

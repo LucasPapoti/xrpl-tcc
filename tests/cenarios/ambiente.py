@@ -3,6 +3,17 @@
 Os parâmetros das transações repetem os das rotinas manuais de ``tests/loan_broker``,
 ``tests/depositante`` e ``tests/tomador`` (importados como constantes), para que a
 bateria exercite as mesmas operações do fluxo de referência.
+
+Financiamento por perfil (N09): em L e P, as contas novas recebem ``FUND_DROPS`` da gênese
+(``GENESIS_SEED``; na rede privada só vale porque ela é isolada). Em T e D não há gênese: a
+**conta financiadora** do ``.env.<rede>`` (``PISTIS_FUNDER_SEED``, uma por rede, criada pelo
+faucet na N08) paga ``fund_drops`` do perfil (``PISTIS_FUND_DROPS``) a cada conta nova e é
+refinanciada pelo faucet quando o saldo cai abaixo do necessário, **só** com
+``PISTIS_FAUCET=1`` (desligado por padrão; sem ele, ``FaucetDisabled``). Escolha: manter o
+isolamento por cenário (contas novas) com uma financiadora reutilizada, em vez de reutilizar
+as contas dos cenários; as contas novas não são apagadas (``AccountDelete`` exige 256
+ledgers). Os valores de depósito/cobertura/principal da bateria (1 000 XRP) excedem o que o
+faucet entrega por pedido: a N10/N11 precisa reduzi-los ou somar pedidos.
 """
 
 import os
@@ -11,6 +22,8 @@ from dataclasses import dataclass, field
 from xrpl.constants import CryptoAlgorithm
 from xrpl.wallet import Wallet
 
+from src.pistis.infrastructure import faucet
+from src.pistis.infrastructure.config import networks
 from tests.cenarios import ledger as L
 from tests.loan_broker import (
     create_private_vault, deposit_cover, prepare_loan, set_loan_broker,
@@ -60,10 +73,39 @@ def genesis():
     return Conta("genesis", Wallet.from_seed(os.environ["GENESIS_SEED"]))
 
 
+def financiadora(profile=None):
+    """Conta que financia as contas novas: gênese (L/P) ou ``PISTIS_FUNDER_SEED`` (T/D)."""
+    profile = profile or networks.active_profile()
+    if profile.funding == "genesis":
+        return genesis()
+    seed = os.getenv("PISTIS_FUNDER_SEED")
+    if not seed:
+        raise L.SetupError(f"perfil {profile.name}: defina PISTIS_FUNDER_SEED no "
+                           f".env.{profile.name} (conta do faucet, N08)")
+    return Conta("financiadora", Wallet.from_seed(seed))
+
+
+def valor_financiamento(profile=None):
+    profile = profile or networks.active_profile()
+    return FUND_DROPS if profile.funding == "genesis" else str(profile.fund_drops)
+
+
+def garantir_saldo(conta, necessario, profile=None, session=None):
+    """T/D: refinancia a financiadora pelo faucet se o saldo não cobrir ``necessario``."""
+    profile = profile or networks.active_profile()
+    if profile.funding == "genesis":
+        return None
+    saldo = L.balance(conta.address)
+    return faucet.ensure_balance(conta.address, saldo, necessario, profile, session)
+
+
 def financiar(contas, log):
-    g = genesis()
+    profile = networks.active_profile()
+    g = financiadora(profile)
+    valor = valor_financiamento(profile)
+    garantir_saldo(g, int(valor) * len(contas) + 10_000_000, profile)
     recs = L.batch([({"TransactionType": "Payment", "Destination": c.address,
-                      "Amount": FUND_DROPS}, g.wallet, f"financiar {c.papel}")
+                      "Amount": valor}, g.wallet, f"financiar {c.papel}")
                     for c in contas])
     log.extend(recs)
     return recs

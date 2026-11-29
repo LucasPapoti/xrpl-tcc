@@ -40,6 +40,7 @@ from urllib.parse import urlparse
 from xrpl.core.addresscodec import decode_classic_address
 from xrpl.core.binarycodec import decode, encode
 
+from src.pistis.infrastructure.config import networks
 from src.xrpl.extensions.codec.pistis import register_pistis_fields
 from tests.cenarios import ambiente as A
 from tests.cenarios import ledger as L
@@ -120,6 +121,7 @@ def estado_no():
 
 def amostra_submit(signed, esperar=True):
     """ping (piso) + submit cronometrado + espera da validação. Devolve dict."""
+    networks.ensure_submit_allowed(L.PROFILE, rpc)  # revisão N09, ponto 3 (bloqueio direto)
     register_pistis_fields()
     blob = encode(signed)
     CLIENTE.chamar("ping")  # aquece a conexão ociosa (1ª chamada após pausa custa ~5 ms)
@@ -734,6 +736,8 @@ def main(argv=None):
     args.json = args.json or args.dir / "T04-desempenho.json"
     if args.n is None:
         args.n = 40 if args.parte == "loanset" else 20
+    if args.parte != "agregar":
+        networks.ensure_submit_allowed(L.PROFILE, rpc)  # falha logo, antes de criar contas
     {"custos": parte_custos, "loanset": parte_loanset, "escala": parte_escala,
      "agregar": parte_agregar}[args.parte](args)
 

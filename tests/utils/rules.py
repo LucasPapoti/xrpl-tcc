@@ -6,7 +6,12 @@ from pathlib import Path
 
 from tests.utils.common import PROJECT_DIR
 
-RULES_FILE = Path(os.getenv("LOAN_BROKER_TEST_RULES_PATH") or "tests/loan_broker/rules.json")
+from src.pistis.infrastructure.config import networks  # noqa: E402
+
+# Revisão N09, ponto 10: fora do perfil local, ``tests/loan_broker/rules.<rede>.json`` (o
+# rules.json aponta para emissores do standalone).
+RULES_FILE = Path(os.getenv("LOAN_BROKER_TEST_RULES_PATH")
+                  or networks.profile_path("tests/loan_broker/rules.json"))
 if not RULES_FILE.is_absolute():
     RULES_FILE = PROJECT_DIR / RULES_FILE
 POLICY_NAMES = {"depositante": "depositor", "tomador": "borrower"}

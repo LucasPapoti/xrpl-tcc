@@ -182,12 +182,12 @@ def default_registry():
     ``PISTIS_CAS_ROOT``, a mesma pasta padrão em que o Emissor gravou (revisão N05, ponto 1).
     """
     from src.pistis.offchain import RpcLedger, XrplDIDRegistry
-    from src.pistis.offchain.did import network_from_server_info
+    from src.pistis.offchain.did import network_for_profile
     from tests.utils.offchain import store
 
     def no_send(tx, wallet, label):
         raise RuntimeError("a consulta do Depositante não assina transações")
-    network = network_from_server_info(rpc("server_info")["info"])
+    network = network_for_profile(rpc("server_info")["info"])  # N09: rede do perfil
     return XrplDIDRegistry(RpcLedger(rpc, no_send), store(), network)
 
 

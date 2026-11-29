@@ -124,6 +124,28 @@ Não use as contas disponibilizadas pelo projeto em redes públicas.
 
 Os caminhos relativos partem da raiz do projeto. As portas do nó são definidas no Compose e no `xrpld.cfg`. Mudar somente o `.env` não altera essas portas.
 
+### Perfis de rede (`PISTIS_NETWORK`)
+
+O mesmo código (aplicação, `tests/` e `tests/cenarios/`) roda em quatro ambientes trocando só `PISTIS_NETWORK` (padrão `local`); a tabela está em `src/pistis/infrastructure/config/networks.py`:
+
+| Perfil | RPC padrão | Contas | Codec | Prefixo da contraparte | Lending |
+|---|---|---|---|---|---|
+| `local` | `127.0.0.1:5005` | gênese | campos Pistis | `.env` (`53545800`) | sim |
+| `privada` | `127.0.0.1:5301` (v1) | gênese (rede isolada) | campos Pistis | `.env.privada` (`53545800`) | sim |
+| `testnet` | `127.0.0.1:5105` (T1) | financiadora + faucet (desligado) | oficial | `feature` (`43505400`) | `feature` (inativo) |
+| `devnet` | `127.0.0.1:5205` (D1) | financiadora + faucet (desligado) | oficial | `feature` (`43505400`) | `feature` (ativo) |
+
+- Carga: variáveis do processo > `.env.<rede>` > `.env` > padrão do perfil. Fora do perfil `local`, as chaves de rede do `.env` (URL, prefixo, `PISTIS_NETWORK_ID`...) não valem; nos perfis públicos, as seeds do `.env` também não (são do *standalone*): cada rede pública tem o próprio `.env.testnet`/`.env.devnet` (ignorados pelo git), com `PISTIS_FUNDER_SEED`.
+- Ao conectar, o perfil é conferido com o nó (`server_info.network_id`) e, nas redes públicas, o `feature` decide o prefixo da assinatura de contraparte, o *lending* e o DID. Os campos Pistis (`BorrowerDomainID`, `CredentialIssuer`) só entram no codec em `local`/`privada`; nas redes públicas eles colidem com campos oficiais do 3.5 (`ProposalID`, `SigningFor`), ver `python -m tests.redes.check_definitions`.
+- `LastLedgerSequence`: `local` +1000 (como antes), demais +20 (`PISTIS_LLS_MARGIN`); o `LoanSet` preparado pelo Loan Broker para o Tomador contra-assinar depois usa +1000 em todos os perfis (`PISTIS_LOANSET_LLS_MARGIN`; ~1 h com ledgers de 3–4 s), e o `prepare_loan` mostra o ledger-limite. Nos perfis com consenso a espera pela validação vai até o ledger validado passar o LLS (teto `PISTIS_WAIT_MAX_S`, 900 s), para o desfecho sair validada/expirada, e não "tempo esgotado"; taxa: `base_fee` em `local`/`privada`, `open_ledger_fee` com teto `PISTIS_FEE_CAP_DROPS` (1000) nas públicas. Espera pela validação por WebSocket (`PISTIS_WS_URL`, `subscribe accounts`) com *fallback* para *polling* de `tx` (`PISTIS_WAIT=auto|ws|poll`); os nós L e P não têm `[port_ws]` e usam *polling*.
+- Redes públicas: **nenhuma submissão** sem `PISTIS_PUBLIC_SUBMIT=1`; faucet só com `PISTIS_FAUCET=1` **e** `PISTIS_PUBLIC_SUBMIT=1` (cria contas públicas e permanentes). As duas variáveis valem só no ambiente do processo (linha de comando de cada execução autorizada); se estiverem num `.env`/`.env.<rede>`, são ignoradas.
+- Antes do primeiro `submit`, o nó contatado é conferido (`server_info.network_id`, com cache por URL): o `network_id` tem de bater com o perfil, `local`/`privada` recusam um nó com `network_id` 0/1/2 (mainnet, testnet, devnet), e `local` (nó sem `[network_id]`) só aceita host de loopback.
+- Prefixo da contraparte: `privada` também consulta o `feature` (há votação real de amendments); a bateria e o *smoke* abortam se o prefixo detectado diferir do configurado (ajustar `PISTIS_COUNTERPARTY_PREFIX` no `.env.privada`).
+- Estado por rede: fora do `local`, o fluxo manual usa `tests/state.<rede>.json`, `tests/pending_loan_set.<rede>.json`, `tests/vp*.<rede>.json`, `tests/<papel>/logfile.<rede>.jsonl` e `tests/loan_broker/rules.<rede>.json` (a criar com os emissores daquela rede); a aplicação usa `src/pistis/application/redes/<rede>/`. Os arquivos do `local` não mudam. Nos perfis públicos, `*_ADDRESS`/`*_PUBLIC_KEY` do `.env` também são ignorados.
+- Na bateria sem a extensão `PistisLending` (devnet), só a linha de base `BL-*` e o `P04` rodam; os demais cenários saem `nao_aplicavel`.
+- Um perfil por processo: `PROFILE`/`JSON_RPC_URL` são lidos na importação; trocar `PISTIS_NETWORK` no meio do processo só é feito nos testes, que recarregam o perfil.
+- Exemplos: `PISTIS_NETWORK=privada python -m tests.redes.smoke_perfil` (fluxo do readme na rede privada) e `PISTIS_NETWORK=local python -m tests.cenarios.run`.
+
 [⬆ Voltar ao topo](#topo)
 
 ---
@@ -400,7 +422,7 @@ Os scripts emitem credenciais diretamente, sem pedidos em `pending.jsonl`, e cri
 
 A retirada de cobertura e a exclusão de objetos dependem das obrigações existentes. Não execute outra operação da conta do Loan Broker entre `prepare_loan` e `sign_submit_loan`.
 
-O prefixo de contraparte padrão é `53545800`. Se `fixCleanup3_4_0` estiver ativo, use `43505400` em `tests/tomador/sign_submit_loan.py` e em `PISTIS_COUNTERPARTY_PREFIX` para a interface. A correção diferencia a assinatura principal da assinatura da contraparte, impedindo que uma seja reutilizada no papel da outra.
+O prefixo de contraparte vem do perfil de rede: `PISTIS_COUNTERPARTY_PREFIX` do `.env`/`.env.<rede>` em `local` e `privada` (`53545800`, `fixCleanup3_4_0` inativo) e o `feature` do nó nas redes públicas (`43505400`, `fixCleanup3_4_0` ativo). Vale para os scripts, a bateria e a interface. A correção diferencia a assinatura principal da assinatura da contraparte, impedindo que uma seja reutilizada no papel da outra.
 
 Veja [tests/README.md](tests/README.md) para o roteiro comentado e os parâmetros dos scripts.
 

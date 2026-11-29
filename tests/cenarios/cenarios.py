@@ -1239,9 +1239,33 @@ DEPENDENCIAS = {"A03": ["A01"], "P01": ["A01"], "P02": ["A01"], "P03": ["A01"],
                 "P06": ["A01"]}
 
 
+# N09: cenários que não usam Vault/LoanBroker/Loan (rodam sem LendingProtocol, ex.: testnet)
+SEM_LENDING = {"P04"}
+# Revisão N09, ponto 11: cenários que rodam sem a extensão PistisLending (devnet): a linha de
+# base (Vault sem BorrowerDomainID, LoanSet sem VaultID) e o P04. Os demais usam
+# BorrowerDomainID/VaultID/CredentialIssuer e saem ``nao_aplicavel`` sem a extensão.
+SEM_EXTENSAO = SEM_LENDING | {f"BL-{cid}" for cid in CONDICOES}
+
+
+def nao_aplicavel(cid, motivo):
+    reg = registro(cid, "nao_aplicavel", "", "", "", "")
+    reg.update(status="nao_aplicavel", conforme=None, obtido=motivo)
+    return reg
+
+
 def executar(cid, ctx):
     inicio = datetime.now(timezone.utc).isoformat()
     ledger_ini = L.validated_ledger()["ledger_index"]
+    if ctx.get("lending") is False and cid not in SEM_LENDING:
+        reg = nao_aplicavel(cid, "NAO_APLICAVEL: LendingProtocol (XLS-66) inativo na rede do "
+                                 "perfil; o cenário usa Vault/LoanBroker/LoanSet")
+        reg.update(inicio_utc=inicio, ledgers=[ledger_ini, ledger_ini])
+        return reg
+    if ctx.get("pistis_lending") is False and cid not in SEM_EXTENSAO:
+        reg = nao_aplicavel(cid, "NAO_APLICAVEL: amendment PistisLending ausente na rede do "
+                                 "perfil; o cenário usa BorrowerDomainID/VaultID no LoanSet")
+        reg.update(inicio_utc=inicio, ledgers=[ledger_ini, ledger_ini])
+        return reg
     try:
         reg = CENARIOS[cid](ctx)
     except Exception as exc:  # noqa: BLE001 - registra e segue

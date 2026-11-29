@@ -16,6 +16,15 @@ todo.txt
 /tests/pending_loan_set.json
 /tests/vp_challenge.json
 /tests/vp.json
+/tests/vp_challenges_used.json
+# Estado por rede fora do perfil local (revisão N09, ponto 10)
+/tests/state.*.json
+/tests/pending_loan_set.*.json
+/tests/vp_challenge.*.json
+/tests/vp.*.json
+/tests/vp_challenges_used.*.json
+/tests/*/logfile.*.jsonl
+/src/pistis/application/redes/
 
 # Estado local da aplicação
 /src/pistis/application/state.json

@@ -72,7 +72,7 @@ class Context:
         self.state = state or JsonStore(settings.STATE_FILE)
         self.pending = pending or JsonStore(settings.PENDING_LOAN_FILE)
         self.rules_file = rules_file or settings.RULES_FILE
-        self.log_root = log_root or settings.PROJECT_DIR / "src" / "pistis" / "application"
+        self.log_root = log_root or settings.APP_DATA_DIR
         self.requests = JsonLinesStore(self.log_root / "credential_issuer" / "pending.jsonl")
         self.proposals = JsonLinesStore(self.state.path.parent / "proposals.jsonl")
 

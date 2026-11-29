@@ -17,7 +17,7 @@ Ambiente            network-id  Observação
 mainnet             ``0``       NetworkID 0
 testnet             ``1``       NetworkID 1 (os exemplos do XLS-40 usam ``1``)
 devnet              ``2``       NetworkID 2
-rede privada (N07)  ``77``      ``[network_id] 77`` nos validadores do fork
+rede privada (N07)  ``77``      ``[network_id] 77`` nos validadores do fork (do perfil)
 nó standalone       standalone  sem ``[network_id]``: o NetworkID efetivo seria 0,
                                 o da mainnet. Para o DID não se confundir com um
                                 da mainnet (nem ser resolvido contra ela), o nó
@@ -44,8 +44,17 @@ from xrpl.wallet import Wallet
 
 STANDALONE = "standalone"
 DEFAULT_NETWORK = STANDALONE
-NETWORK_IDS = {"mainnet": 0, "testnet": 1, "devnet": 2,
-               "privada": 77}  # 77 = [network_id] da rede privada da N07; virá do perfil (N09)
+NETWORK_IDS = {"mainnet": 0, "testnet": 1, "devnet": 2}
+# N09: "privada" e "local" vêm do perfil de rede (networks.py): privada = PISTIS_NETWORK_ID do
+# .env.privada (77 na N07); local = standalone (ou PISTIS_NETWORK_ID, se o nó local o tiver).
+PROFILE_NETWORKS = ("privada", "local")
+
+
+def _profile_did_network(name):
+    from src.pistis.infrastructure.config import networks
+    if networks.active_name() == name:
+        return networks.active_profile(name).did_network
+    return networks.PROFILES[name].did_network
 ED25519_MULTICODEC = b"\xed\x01"
 X25519_MULTICODEC = b"\xec\x01"
 METHODOLOGY_SERVICE_TYPE = "CreditMethodology"
@@ -66,10 +75,13 @@ def network_label(network=DEFAULT_NETWORK):
         return STANDALONE
     if text in NETWORK_IDS:
         return str(NETWORK_IDS[text])
+    if text in PROFILE_NETWORKS:
+        return network_label(_profile_did_network(text))
     if text.isdigit():
         return network_label(int(text))
     raise ValueError(f"rede desconhecida para did:xrpl: {network!r} "
-                     f"(use {sorted(NETWORK_IDS)}, um NetworkID ou {STANDALONE!r})")
+                     f"(use {sorted([*NETWORK_IDS, *PROFILE_NETWORKS])}, um NetworkID ou "
+                     f"{STANDALONE!r})")
 
 
 def network_from_server_info(info):
@@ -82,6 +94,16 @@ def network_from_server_info(info):
     """
     network_id = info.get("network_id")
     return STANDALONE if network_id is None else network_label(int(network_id))
+
+
+def network_for_profile(info=None):
+    """network-id do DID pelo perfil ativo (N09), conferido com o ``server_info.info``.
+
+    Substitui ``network_from_server_info`` no fluxo: a falta de ``network_id`` só vale como
+    ``standalone`` no perfil ``local``; nos outros, o nó tem de informar o NetworkID do perfil.
+    """
+    from src.pistis.infrastructure.config import networks
+    return network_label(networks.did_network(info))
 
 
 def did_for(account, network=DEFAULT_NETWORK):

@@ -254,6 +254,30 @@ class FluxoSemNoTest(unittest.TestCase):
         longo = dict(terms, PaymentTotal=181)
         self.assertIn("prazo", check(terms=longo)["motivo"])
 
+    def test_consumed_challenges(self):
+        from tests.utils import offchain as script_off
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "usados.json"
+            self.assertFalse(script_off.challenge_used("abc", path))
+            script_off.consume_challenge("abc", path)
+            script_off.consume_challenge("abc", path)
+            self.assertTrue(script_off.challenge_used("abc", path))
+            self.assertFalse(script_off.challenge_used("abd", path))
+            self.assertNotIn("abc", path.read_text(encoding="utf-8"))  # só o sha256
+
+    def test_holder_key_from_account_tx(self):
+        from tests.utils import offchain as script_off
+        holder = Wallet.create(CryptoAlgorithm.ED25519)
+        other = Wallet.create(CryptoAlgorithm.ED25519)
+        txs = [{"tx_json": {"Account": holder.address, "SigningPubKey": other.public_key}},
+               {"tx_json": {"Account": "rOutra", "SigningPubKey": holder.public_key}},
+               {"tx_json": {"Account": holder.address, "SigningPubKey": holder.public_key}}]
+        rpc = Mock(return_value={"transactions": txs})
+        key = script_off.holder_key_from_account_tx(holder.address, rpc)
+        self.assertEqual(bytes(key).hex().upper(), holder.public_key[2:])
+        rpc = Mock(return_value={"transactions": txs[:2]})  # só RegularKey/outra conta
+        self.assertIsNone(script_off.holder_key_from_account_tx(holder.address, rpc))
+
     def test_holder_key_must_match_subject(self):
         key = holder_key_from_public_key(self.bw.public_key, expected_address=self.bw.address)
         self.assertEqual(key.encode(), self.borrower.signing_key.verify_key.encode())
@@ -271,7 +295,8 @@ class FluxoSemNoTest(unittest.TestCase):
         from tests.depositante import consult_policy
         from tests.utils import offchain as script_off
         clean = {k: v for k, v in os.environ.items()
-                 if k not in ("PISTIS_STORE", "PISTIS_CAS_ROOT")}
+                 if k not in ("PISTIS_STORE", "PISTIS_CAS_ROOT", "PISTIS_NETWORK_ID")}
+        clean["PISTIS_NETWORK"] = "local"  # N09: o server_info falso não tem network_id
         with patch.dict(os.environ, clean, clear=True), \
                 patch.object(consult_policy, "rpc", return_value={"info": {}}):
             reg = consult_policy.default_registry()
@@ -517,7 +542,8 @@ class ScriptsComNoTest(unittest.TestCase):
         state.write_text(json.dumps({"vault_id": env.vault_id,
                                      "loan_broker_id": env.loan_broker_id}), encoding="utf-8")
         pending = root / "pending_loan_set.json"
-        vp_files = {"VP_CHALLENGE_FILE": root / "vp_challenge.json", "VP_FILE": root / "vp.json"}
+        vp_files = {"VP_CHALLENGE_FILE": root / "vp_challenge.json", "VP_FILE": root / "vp.json",
+                    "USED_CHALLENGES_FILE": root / "vp_challenges_used.json"}
         seeds = {"ISSUER_SEED": env.emissor.seed, "BORROWER_SEED": t.seed,
                  "LOAN_BROKER_SEED": env.broker.seed,
                  "BORROWER_PUBLIC_KEY": t.wallet.public_key}  # só em memória
@@ -538,9 +564,18 @@ class ScriptsComNoTest(unittest.TestCase):
             prepare_loan.main(["--desafio"])
             present_credential.main()
             self.assertTrue(vp_files["VP_FILE"].exists())
+            copia = {k: vp_files[k].read_text(encoding="utf-8")
+                     for k in ("VP_CHALLENGE_FILE", "VP_FILE")}
             prepare_loan.main([])  # verifica a VP (Counterparty, domínio, cláusulas) e assina
             self.assertFalse(vp_files["VP_CHALLENGE_FILE"].exists())  # desafio de uso único
             self.assertFalse(vp_files["VP_FILE"].exists())  # VC em claro não fica no disco
+            # N09 (revisão N05, ponto 8): a mesma VP com o mesmo desafio, depois do uso
+            for k, texto in copia.items():
+                vp_files[k].write_text(texto, encoding="utf-8")
+            with self.assertRaisesRegex(ValueError, "já consumido"):
+                prepare_loan.verify_borrower(env.vault_id, t.address)
+            for k in copia:
+                vp_files[k].unlink()
             sign_submit_loan.main()
             type(self).loan_id = json.loads(state.read_text(encoding="utf-8"))["loan_id"]
             # VP de quem não é o Counterparty da proposta: recusada antes de assinar

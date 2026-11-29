@@ -49,8 +49,8 @@ def enabled(values):
 
 def registry(ctx):
     from src.pistis.offchain import RpcLedger, XrplDIDRegistry, make_store
-    from src.pistis.offchain.did import network_from_server_info
-    network = network_from_server_info(ctx.ledger.rpc("server_info")["info"])
+    from src.pistis.offchain.did import network_for_profile
+    network = network_for_profile(ctx.ledger.rpc("server_info")["info"])  # N09: rede do perfil
     store = make_store(default_root=DEFAULT_CAS_ROOT, base_dir=settings.PROJECT_DIR)
     return XrplDIDRegistry(RpcLedger.from_infrastructure(ctx.ledger), store, network)
 

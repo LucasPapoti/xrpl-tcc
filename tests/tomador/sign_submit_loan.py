@@ -6,7 +6,7 @@ from tests.utils.common import (
 )
 
 SEED = None
-COUNTERPARTY_PREFIX = "53545800"  # Use "43505400" if fixCleanup3_4_0 is enabled.
+COUNTERPARTY_PREFIX = None  # None: do perfil (PISTIS_COUNTERPARTY_PREFIX em L/P; feature em T/D)
 
 
 @logged_operation("tomador", "sign_submit_loan")

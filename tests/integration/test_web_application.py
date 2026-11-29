@@ -17,6 +17,7 @@ from xrpl.wallet import Wallet
 from xrpl.core.binarycodec import encode
 
 from src.pistis.application.common import Context, drops, proposal_id
+from src.pistis.infrastructure.config import settings
 from src.pistis.infrastructure.ledger import Ledger, LedgerError
 from src.pistis.infrastructure.storage.json_store import JsonStore
 from src.pistis.infrastructure.audit import capture_result, capture_transaction, operation_log
@@ -323,7 +324,7 @@ class ApplicationTests(unittest.TestCase):
             "PaymentTotal": 1, "PaymentInterval": 86400,
         }, self.wallets["loan_broker"])
         signature = tx["TxnSignature"]
-        signed = ledger.sign_counterparty(tx, self.wallets["borrower"], "53545800")
+        signed = ledger.sign_counterparty(tx, self.wallets["borrower"], settings.COUNTERPARTY_PREFIX)
         self.assertEqual(signed["TxnSignature"], signature)
         self.assertTrue(encode(signed))
 

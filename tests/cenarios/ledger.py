@@ -13,19 +13,30 @@ espera-se a validação para ler ``meta.TransactionResult``.
 
 A assinatura reutiliza ``sign_transaction``/``sign_counterparty`` de
 ``tests/utils/common.py`` sem alterar seu comportamento.
+
+N09 (perfis de rede): o prefixo da contraparte vem do perfil (``PISTIS_COUNTERPARTY_PREFIX``
+em L/P; ``feature`` em T/D), o codec só recebe os campos Pistis em L/P, a espera usa o
+``Waiter`` (WebSocket se o perfil tiver ``ws_url``; senão *polling* de ``tx`` a cada
+``POLL_S`` = 0,1 s, como antes) e ``terQUEUED``/``tefPAST_SEQ`` ficam anotados no registro.
+``LastLedgerSequence`` continua +``LLS_MARGIN`` (20) em todos os perfis (a bateria assina e
+contra-assina sem pausa). Revisão N09: a espera cobre a janela do LLS nos perfis com
+consenso (``networks.wait_timeout``) e o nó contatado é conferido antes do primeiro
+``submit`` (``networks.ensure_submit_allowed(PROFILE, rpc)``).
 """
 
 import time
 
 from xrpl.core.binarycodec import encode
 
-from src.xrpl.extensions.codec.pistis import register_pistis_fields
-from tests.utils.common import rpc, sign_counterparty, sign_transaction
+from src.pistis.infrastructure.config import networks
+from tests.utils.common import (
+    PROFILE, configure_codec, counterparty_prefix, rpc, sign_counterparty, sign_transaction,
+)
 
 NOT_INCLUDED = ("tem", "tef", "tel")
 LLS_MARGIN = 20
 POLL_S = 0.1
-COUNTERPARTY_PREFIX = "53545800"  # fixCleanup3_4_0 inativo no nó (T01)
+COUNTERPARTY_PREFIX = None  # None: do perfil (L/P: .env.<rede>; T/D: feature do nó)
 
 
 class SetupError(RuntimeError):
@@ -68,11 +79,12 @@ def sign(transaction, wallet, sequence=None):
 
 
 def countersign(transaction, wallet):
-    return sign_counterparty(transaction, wallet, COUNTERPARTY_PREFIX)
+    return sign_counterparty(transaction, wallet, COUNTERPARTY_PREFIX or counterparty_prefix())
 
 
 def submit(signed, label):
-    register_pistis_fields()
+    networks.ensure_submit_allowed(PROFILE, rpc)
+    configure_codec()
     blob = encode(signed)
     t0 = time.perf_counter()
     result = rpc("submit", tx_blob=blob)
@@ -94,7 +106,15 @@ def submit(signed, label):
         "result": None,
         "ledger_index": None,
     }
+    if rec["engine_result"] == "terQUEUED":
+        rec["queued"] = True
+        rec["note_submit"] = "terQUEUED: na fila do TxQ; espera até validar ou passar o LLS"
+    elif rec["engine_result"] == "tefPAST_SEQ":
+        rec["note_submit"] = "tefPAST_SEQ: Sequence já usada (repetição ou concorrência)"
     return rec
+
+
+LAST_WAIT = {"method": None, "ws_error": None}
 
 
 def wait(recs, timeout=90):
@@ -107,37 +127,35 @@ def wait(recs, timeout=90):
                        note="não incluída no ledger (rejeição antes do processamento)")
         else:
             pending.append(rec)
-    deadline = time.time() + timeout
-    while pending and time.time() < deadline:
-        validated = None
-        for rec in list(pending):
-            result = rpc("tx", transaction=rec["hash"])
-            if result.get("validated"):
-                meta = result["meta"]
-                rec.update(
-                    included=True, validated=True,
-                    result=meta["TransactionResult"],
-                    ledger_index=int(result["ledger_index"]),
-                    created=[{"type": n["CreatedNode"]["LedgerEntryType"],
-                              "id": n["CreatedNode"]["LedgerIndex"]}
-                             for n in meta["AffectedNodes"] if "CreatedNode" in n],
-                    deleted=[{"type": n["DeletedNode"]["LedgerEntryType"],
-                              "id": n["DeletedNode"]["LedgerIndex"]}
-                             for n in meta["AffectedNodes"] if "DeletedNode" in n],
-                )
-                pending.remove(rec)
-                continue
-            if validated is None:
-                validated = validated_ledger()["ledger_index"]
-            lls = rec.get("last_ledger_sequence")
-            if lls and validated > lls:
-                rec.update(included=False, validated=False,
-                           note="não incluída até o LastLedgerSequence")
-                pending.remove(rec)
-        if pending:
-            time.sleep(POLL_S)
+    waiter = networks.waiter(rpc, PROFILE, poll_s=POLL_S)
+    lls_max = max((int(r["last_ledger_sequence"]) for r in pending
+                   if r.get("last_ledger_sequence")), default=None)
+    timeout = networks.wait_timeout(rpc, lls_max, PROFILE, base=timeout)
+    outcome = waiter.wait([{"hash": rec["hash"], "account": rec["account"],
+                            "last_ledger_sequence": rec.get("last_ledger_sequence")}
+                           for rec in pending], timeout=timeout)
+    LAST_WAIT.update(method=waiter.last_method, ws_error=waiter.last_ws_error)
     for rec in pending:
-        rec.update(included=False, validated=False, note="tempo de espera esgotado")
+        out = outcome.get(rec["hash"]) or {"status": "timeout"}
+        if out["status"] == "validated":
+            result = out["tx"]
+            meta = result["meta"]
+            rec.update(
+                included=True, validated=True,
+                result=meta["TransactionResult"],
+                ledger_index=int(result["ledger_index"]),
+                created=[{"type": n["CreatedNode"]["LedgerEntryType"],
+                          "id": n["CreatedNode"]["LedgerIndex"]}
+                         for n in meta["AffectedNodes"] if "CreatedNode" in n],
+                deleted=[{"type": n["DeletedNode"]["LedgerEntryType"],
+                          "id": n["DeletedNode"]["LedgerIndex"]}
+                         for n in meta["AffectedNodes"] if "DeletedNode" in n],
+            )
+        elif out["status"] == "expired":
+            rec.update(included=False, validated=False,
+                       note="não incluída até o LastLedgerSequence")
+        else:
+            rec.update(included=False, validated=False, note="tempo de espera esgotado")
     return recs
 
 

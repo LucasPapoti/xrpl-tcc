@@ -16,7 +16,7 @@ import argparse
 import json
 
 from tests.utils.common import (
-    PENDING_LOAN_FILE, address, load_state, logged_operation, rpc, sign_transaction, wallet,
+    PENDING_LOAN_FILE, PROFILE, address, load_state, logged_operation, rpc, sign_transaction, wallet,
 )
 
 SEED = None
@@ -47,11 +47,15 @@ def verify_borrower(vault_id, borrower):
     da VC. Aceita, apaga o desafio (uso único) e a VP (que traz a VC em claro)."""
     from src.pistis.offchain import account_of
     from src.pistis.offchain.flow import broker_check
-    from tests.utils.offchain import VP_CHALLENGE_FILE, VP_FILE, read_json, registry
+    from tests.utils import offchain as off
 
+    VP_CHALLENGE_FILE, VP_FILE = off.VP_CHALLENGE_FILE, off.VP_FILE
+    read_json, registry = off.read_json, off.registry
     request, vp = read_json(VP_CHALLENGE_FILE), read_json(VP_FILE)
     if request["domain"] != vault_id:
         raise ValueError("o desafio gravado é de outro Vault")
+    if off.challenge_used(request["challenge"]):  # N09: reapresentação depois do uso
+        raise ValueError("desafio já consumido por uma VP aceita (reapresentação recusada)")
     if account_of(vp.get("holder", "")) != borrower:
         raise ValueError("a VP não é do Tomador da proposta")
     result = broker_check(vp, registry(), request["challenge"], vault_id, rpc,
@@ -61,6 +65,7 @@ def verify_borrower(vault_id, borrower):
     print(f"VP aceita no ledger {result['ledger_index']}: classe "
           f"{result['credentialSubject'].get('riskClass')}, emissor "
           f"{result['did_emissor']['did']}")
+    off.consume_challenge(request["challenge"])  # N09: conjunto de desafios consumidos
     VP_CHALLENGE_FILE.unlink()  # desafio de uso único
     VP_FILE.unlink(missing_ok=True)  # a VP traz a VC em claro (classe, limite, prazo)
     return result
@@ -97,6 +102,9 @@ def main(argv=None):
     }, wallet("loan_broker", SEED))
     PENDING_LOAN_FILE.write_text(json.dumps(transaction, indent=2), encoding="utf-8")
     print(f"LoanSet parcialmente assinado: {PENDING_LOAN_FILE}")
+    # revisão N09, ponto 7: prazo para o Tomador contra-assinar e submeter
+    print(f"Prazo: o Tomador deve submeter até o ledger {transaction['LastLedgerSequence']} "
+          f"(LastLedgerSequence; PISTIS_LOANSET_LLS_MARGIN no perfil {PROFILE.name})")
 
 
 if __name__ == "__main__":

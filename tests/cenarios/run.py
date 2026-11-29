@@ -5,6 +5,12 @@ metodologias no kubo (``IPFS_API``); ``PISTIS_STORE=cas`` (padrão, modo compat�
 o armazenamento local endereçado por conteúdo em ``<offchain-dir>/cas``. Nos dois modos
 os DIDs ficam no ledger (XLS-40). Ao fim, os DIDs criados são apagados (``DIDDelete``)
 e os pins novos desfeitos, salvo com ``--manter-offchain``.
+
+Perfis de rede (N09): ``PISTIS_NETWORK=local|privada|testnet|devnet`` (padrão ``local``). Ao
+conectar, o perfil é conferido com o nó (``networks.detect``: ``network_id``, ``feature``).
+Sem ``LendingProtocol`` (testnet), os cenários de *lending* saem ``nao_aplicavel`` em vez de
+falhar; sem ``DID`` (XLS-40), a bateria não roda (a camada off-chain depende dele). Nas redes
+públicas, nada é submetido sem ``PISTIS_PUBLIC_SUBMIT=1`` (N10/N11).
 """
 
 import argparse
@@ -19,11 +25,12 @@ from importlib.metadata import version
 from pathlib import Path
 
 from src.pistis.offchain import RpcLedger, XrplDIDRegistry, make_store
-from src.pistis.offchain.did import network_from_server_info
+from src.pistis.infrastructure.config import networks
+from src.pistis.offchain.did import network_for_profile
 from tests.cenarios import cenarios as C
 from tests.cenarios import ledger as L
 from tests.offchain.apoio import TrackingStore, pins
-from tests.utils.common import JSON_RPC_URL, PROJECT_DIR, rpc
+from tests.utils.common import JSON_RPC_URL, PROFILE, PROJECT_DIR, rpc
 
 DEFAULT_OUT = PROJECT_DIR / "tests" / "cenarios" / "output" / "T03-cenarios.json"
 
@@ -49,7 +56,7 @@ def preparar_offchain(ctx, offchain_dir, info):
     kind = (os.getenv("PISTIS_STORE") or "cas").strip().lower()
     root = offchain_dir / "cas"
     store = TrackingStore(make_store(root=root))
-    network = network_from_server_info(info)
+    network = network_for_profile(info)  # N09: do perfil, conferido com o server_info
     registry = XrplDIDRegistry(RpcLedger(rpc, L.send), store, network)
     registry.check_network()
     leitura = make_store(root=root)  # outra instância: lê só o que está no armazenamento
@@ -120,11 +127,23 @@ def main(argv=None):
     if any(cid in ids for cid in ("P02", "P03")):
         ctx["unittest_offchain"] = C.rodar_unittest_offchain()
 
+    networks.ensure_submit_allowed(PROFILE, rpc)  # falha logo (rede pública/nó errado)
     info = rpc("server_info")["info"]
+    rede = networks.detect(rpc, PROFILE, refresh=True)
+    divergente = networks.prefix_mismatch(rede, PROFILE)
+    if divergente:  # revisão N09, ponto 6: não assinar com um prefixo e registrar outro
+        raise SystemExit(divergente)
+    if not rede.did:
+        raise SystemExit(f"perfil {PROFILE.name}: amendment DID (XLS-40) inativo no nó; a "
+                         "bateria publica DIDs on-chain e não roda sem ele")
+    ctx["lending"] = rede.lending
+    ctx["pistis_lending"] = rede.pistis_lending
     info_off = preparar_offchain(ctx, offchain_dir, info)
     meta = {
         "inicio_utc": datetime.now(timezone.utc).isoformat(),
         "rpc": JSON_RPC_URL, "build_version": info.get("build_version"),
+        "perfil": PROFILE.name, "rede": rede.public(),
+        "espera": None,
         "complete_ledgers_inicio": info.get("complete_ledgers"),
         "ledger_validado_inicio": L.validated_ledger(),
         "repo_head": _git_head(), "python": platform.python_version(),
@@ -143,11 +162,12 @@ def main(argv=None):
     finally:
         if not args.manter_offchain:
             limpar_offchain(ctx, info_off)
+    meta["espera"] = dict(L.LAST_WAIT)
     meta["fim_utc"] = datetime.now(timezone.utc).isoformat()
     meta["duracao_s"] = round(time.time() - t0, 1)
     meta["ledger_validado_fim"] = L.validated_ledger()
     meta["totais"] = {s: sum(1 for r in registros if r["status"] == s)
-                      for s in ("conforme", "parcial", "divergente", "erro")}
+                      for s in ("conforme", "parcial", "divergente", "erro", "nao_aplicavel")}
     args.out.parent.mkdir(parents=True, exist_ok=True)
     args.out.write_text(json.dumps({"meta": meta, "registros": registros}, indent=2,
                                    ensure_ascii=False, default=str), encoding="utf-8")

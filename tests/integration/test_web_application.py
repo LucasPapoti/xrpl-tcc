@@ -421,7 +421,10 @@ class ApplicationTests(unittest.TestCase):
                 module = importlib.import_module(f"tests.{role}.{path.stem}")
                 self.assertTrue(hasattr(module.main, "__wrapped__"), str(path))
                 count += 1
-        self.assertEqual(count, 28)
+        # 29 = 28 scripts de operação anteriores + depositante/consult_policy.py
+        # (consulta de linha de comando da T03, instrumentada, mas não exposta no
+        # OPERATIONS da API web).
+        self.assertEqual(count, 29)
 
     def test_domain_uses_only_selected_catalog_rules(self):
         rule = json.loads(self.rules.read_text(encoding="utf-8"))

@@ -390,13 +390,13 @@ class ApplicationTests(unittest.TestCase):
             with patch.object(fund_account, "send", side_effect=RuntimeError("SECRET_SENTINEL")):
                 with self.assertRaises(RuntimeError):
                     fund_account.main()
-        log = root / "loan_broker" / "logfile.jsonl"
+        log = root / "loan_broker" / common.LOG_FILE_NAME  # nome depende do perfil (N09)
         data = log.read_text(encoding="utf-8")
         records = [json.loads(line) for line in data.splitlines()]
         self.assertEqual([r["status"] for r in records], ["success", "error"])
         self.assertTrue(all(r["operation"] == "fund_account" and r["source"] == "tests" for r in records))
         self.assertNotIn("SECRET_SENTINEL", data)
-        self.assertFalse((root / "genesis" / "logfile.jsonl").exists())
+        self.assertFalse((root / "genesis" / common.LOG_FILE_NAME).exists())
 
     def test_audit_excludes_secrets_and_resets_transient_rpc_failure(self):
         log = self.root / "audit.jsonl"

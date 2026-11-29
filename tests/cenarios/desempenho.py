@@ -56,6 +56,7 @@ CSV_CAMPOS = [
     "rodada", "parte", "condicao", "amostra", "aquecimento", "t_utc", "fase", "papel",
     "tx_type", "submit_ms", "ping_ms", "submit_validado_s", "engine_result", "resultado",
     "ledger_index", "fee_drops", "blob_bytes", "objetos_criados", "hash",
+    "ledger_aberto",  # N12: ledger aberto no nó logo antes do submit (ledgers até validar)
 ]
 
 
@@ -124,6 +125,7 @@ def amostra_submit(signed, esperar=True):
     networks.ensure_submit_allowed(L.PROFILE, rpc)  # revisão N09, ponto 3 (bloqueio direto)
     register_pistis_fields()
     blob = encode(signed)
+    aberto, _ = CLIENTE.chamar("ledger_current")  # fora do tempo medido (N12)
     CLIENTE.chamar("ping")  # aquece a conexão ociosa (1ª chamada após pausa custa ~5 ms)
     _, dt_ping = CLIENTE.chamar("ping")
     t_ini = time.perf_counter()
@@ -132,7 +134,8 @@ def amostra_submit(signed, esperar=True):
            "engine_result": res.get("engine_result") or res.get("error"),
            "hash": (res.get("tx_json") or {}).get("hash"), "blob_bytes": len(blob) // 2,
            "fee_drops": int(signed["Fee"]), "tx_type": signed["TransactionType"],
-           "resultado": None, "ledger_index": None, "submit_validado_s": None}
+           "resultado": None, "ledger_index": None, "submit_validado_s": None,
+           "ledger_aberto": aberto.get("ledger_current_index")}
     if not esperar or not out["hash"] or out["engine_result"][:3] in L.NOT_INCLUDED:
         return out
     limite = time.time() + 30
@@ -484,7 +487,8 @@ def executar_amostras(condicoes, n, aquecimento, rodada, parte, ordem="abba", se
                            "amostra": contagem[nome], "aquecimento": int(i < aquecimento),
                            **{k: a[k] for k in ("t_utc", "submit_ms", "ping_ms", "submit_validado_s",
                                                 "engine_result", "resultado", "ledger_index",
-                                                "fee_drops", "blob_bytes", "hash", "tx_type")},
+                                                "fee_drops", "blob_bytes", "hash", "tx_type",
+                                                "ledger_aberto")},
                            "objetos_criados": "Loan" if a.get("loan_id") else ""})
             if a["resultado"] != "tesSUCCESS":
                 print("ATENÇÃO", nome, a["engine_result"], a["resultado"], flush=True)
@@ -702,7 +706,9 @@ def parte_agregar(args):
                                  "assinaturas e aplicação ao ledger aberto",
             "piso": "ping na mesma conexão imediatamente antes de cada submit",
             "submit_validado": "do início do submit até tx validated=true (polling 20 ms); "
-                               "dominado pelo ledger_accept de 1 s",
+                               + ("dominado pelo ledger_accept de 1 s" if L.PROFILE.name == "local"
+                                  else f"dominado pelo consenso (perfil {L.PROFILE.name})"),
+            "perfil": L.PROFILE.name, "rpc": JSON_RPC_URL,
             "ic": "bootstrap percentil, 10.000 reamostragens, IC 95 % da mediana e da diferença "
                   "de medianas",
             "exclusoes": "amostras de aquecimento e qualquer resultado final != tesSUCCESS",

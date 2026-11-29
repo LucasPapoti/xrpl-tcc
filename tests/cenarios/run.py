@@ -109,6 +109,9 @@ def main(argv=None):
                         help="pasta do armazenamento local (PISTIS_STORE=cas)")
     parser.add_argument("--manter-offchain", action="store_true",
                         help="não apaga os DIDs nem desfaz os pins criados pela bateria")
+    parser.add_argument("--conferir-em", type=int, nargs="+", metavar="N", default=None,
+                        help="perfil privada (N12): depois de cada cenário, confere as transações "
+                             "nos validadores N (ex.: 1 3 5): resultado, meta, ledger_hash e Loan")
     args = parser.parse_args(argv)
 
     ids = list(C.CENARIOS) if not args.only else []
@@ -127,6 +130,8 @@ def main(argv=None):
     if any(cid in ids for cid in ("P02", "P03")):
         ctx["unittest_offchain"] = C.rodar_unittest_offchain()
 
+    if args.conferir_em and PROFILE.name != "privada":
+        parser.error("--conferir-em só no perfil privada")
     networks.ensure_submit_allowed(PROFILE, rpc)  # falha logo (rede pública/nó errado)
     info = rpc("server_info")["info"]
     rede = networks.detect(rpc, PROFILE, refresh=True)
@@ -157,6 +162,13 @@ def main(argv=None):
     try:
         for cid in ids:
             reg = C.executar(cid, ctx)
+            if args.conferir_em:  # N12: antes de o online_delete apagar o histórico
+                from tests.redes import privada
+                try:
+                    reg["conferencia_nos"] = privada.conferir_registro(reg, tuple(args.conferir_em))
+                    print("        " + privada.resumo_conferencia(reg["conferencia_nos"]), flush=True)
+                except Exception as exc:  # noqa: BLE001 - registra e segue
+                    reg["conferencia_nos"] = {"erro": f"{type(exc).__name__}: {exc}"}
             registros.append(reg)
             print(resumo_linha(reg), flush=True)
     finally:

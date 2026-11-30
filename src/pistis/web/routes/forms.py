@@ -28,7 +28,8 @@ def subject_fields():
 def credential_steps():
     return [
         step("Solicitar Credencial", "Solicite ao Emissor uma credencial específica para sua conta.",
-             [*credential_fields(), field("vp_document", "VP do titular (JSON)", input_type="file")],
+             [*credential_fields(), field("vp_document", "VP do titular (JSON, opcional)", input_type="file",
+                   hint="Evidências para a avaliação do Emissor. Não é exigida para a emissão.")],
              ("request_credential", "Solicitar credencial"), widget="credential-request"),
         step("Credenciais Pendentes", "Consulte e selecione uma credencial emitida para aceitar.", [],
              ("pending_credentials", "Consultar credenciais pendentes")),
@@ -40,7 +41,8 @@ def credential_steps():
 def did_step(role):
     downloads = f"data/{role.replace('-', '_')}/download/"
     dialogs = {
-        "upload_did": {"fields": [field("did_document", "Documento DID (JSON)", input_type="file")]},
+        "upload_did": {"fields": [field("did_document", "Documento DID (JSON, opcional)", input_type="file",
+                                         hint="Vazio = gerar a partir da conta Ed25519 deste papel.")]},
         "did_set": {"fields": [field("uri", "URI · ipfs://<CID>", source="did_uri"),
                               field("data", "Data (opcional, texto UTF-8)"),
                               field("did_document_text", "DIDDocument (opcional, conteúdo UTF-8)",
@@ -59,7 +61,7 @@ def did_step(role):
     for name, label in buttons:
         dialogs[name]["title"] = label
         dialogs[name]["description"] = {
-            "upload_did": "Publica o documento DID em JSON no IPFS e retorna seu CID. O registro no ledger é feito separadamente por XRPL DIDSet.",
+            "upload_did": "Gera o documento DID (Multikey Ed25519 da conta; X25519 em keyAgreement para titulares; metodologia para o Emissor), ou valida o JSON enviado, e o publica no IPFS. O registro no ledger é feito separadamente por XRPL DIDSet.",
             "did_set": "Registra ou atualiza o DID desta conta no XRPL. Prefira informar a URI ipfs://<CID> do documento publicado.",
             "consult_did": "Consulta o DID da conta no ledger e exibe o documento referenciado no IPFS, sem alterar seu registro.",
             "download_did": f"Recupera o documento DID do IPFS e salva uma cópia em {downloads}",

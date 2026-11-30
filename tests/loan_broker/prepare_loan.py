@@ -1,35 +1,20 @@
-import json
+from tests.utils.did import run
 
-from tests.utils.common import PENDING_LOAN_FILE, address, load_state, sign_transaction, wallet, logged_operation
-
-SEED = None
-LOAN_BROKER_ID = None
+LOAN_BROKER_ID = None  # None uses the state file.
 VAULT_ID = None
 TOMADOR_ADDRESS = None
-PRINCIPAL_DROPS = "100000000"
+PRINCIPAL_XRP = "100"
 PAYMENT_TOTAL = 1
-PAYMENT_INTERVAL = 86400
+PAYMENT_INTERVAL = 86400  # seconds
+INTEREST_RATE = "0"  # percent
 
 
-@logged_operation("loan_broker", "prepare_loan")
 def main():
-    state = load_state()
-    transaction = sign_transaction({
-        "TransactionType": "LoanSet",
-        "LoanBrokerID": LOAN_BROKER_ID or state["loan_broker_id"],
-        "VaultID": VAULT_ID or state["vault_id"],
-        "Counterparty": TOMADOR_ADDRESS or address("tomador"),
-        "PrincipalRequested": PRINCIPAL_DROPS,
-        "PaymentTotal": PAYMENT_TOTAL,
-        "PaymentInterval": PAYMENT_INTERVAL,
-        "GracePeriod": 3600,
-        "InterestRate": 0,
-        "LoanOriginationFee": "0",
-        "LoanServiceFee": "0",
-        "ClosePaymentFee": "0",
-    }, wallet("loan_broker", SEED))
-    PENDING_LOAN_FILE.write_text(json.dumps(transaction, indent=2), encoding="utf-8")
-    print(f"LoanSet parcialmente assinado: {PENDING_LOAN_FILE}")
+    # Refused unless a recent valid VP verification of the Tomador covers principal and term.
+    run("loan_broker", "prepare_loan", {"loan_broker_id": LOAN_BROKER_ID or "", "vault_id": VAULT_ID or "",
+        "tomador_address": TOMADOR_ADDRESS or "", "principal": PRINCIPAL_XRP,
+        "payment_total": str(PAYMENT_TOTAL), "payment_interval": str(PAYMENT_INTERVAL),
+        "interest_rate": INTEREST_RATE})
 
 
 if __name__ == "__main__":

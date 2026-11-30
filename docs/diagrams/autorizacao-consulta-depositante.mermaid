@@ -7,23 +7,23 @@ sequenceDiagram
     participant XRPL as XRP Ledger local
 
     Note over D,XRPL: Vault privado e domínio do Depositante configurados
-    Note over D,IPFS: Identidade configurada conforme a configuracao de identidade
+    Note over D,IPFS: Identidade configurada conforme a configuração de identidade
     D->>APP: Consultar Vault — informar VaultID
-    APP->>XRPL: Consultar Vault, e domínios associados
+    APP->>XRPL: Consultar Vault e domínios associados
     XRPL-->>APP: DomainID, BorrowerDomainID e pares aceitos
     APP-->>D: Regras de credenciamento do Vault
 
-    D->>APP: Solicitar Credencial (Emissor, tipo, VP com VCs de evidência mockadas)
-    APP->>APP: Salvar pedido local e anexo VP privado para o Emissor
-    E->>APP: Verificar Pedidos — consultar e baixar VP localmente
-    APP-->>E: Exibir VP e salvar cópia em data/emissor_de_credenciais/download
-    Note over E,APP: Verificação criptográfica da VP e análise de crédito fora do escopo
+    D->>APP: Solicitar Credencial (Emissor, tipo; VP opcional)
+    APP->>APP: Salvar pedido local para o Emissor
+    E->>APP: Verificar Pedidos — selecionar pedido
+    APP-->>E: Exibir pedido; VP anexada, se houver, salva em data/emissor_de_credenciais/download
+    Note over E,APP: Análise de crédito fora do escopo; avaliação fictícia informada na emissão
     E->>APP: Emitir credencial para o pedido selecionado
     APP->>XRPL: Consultar DID do Emissor e do Depositante
     XRPL-->>APP: URIs dos documentos DID
     APP->>IPFS: Obter documentos DID
-    IPFS-->>APP: Chaves públicas do Emissor e do Depositante
-    APP->>APP: Assinar VC de resultado e cifrar
+    IPFS-->>APP: assertionMethod do Emissor e keyAgreement X25519 do Depositante
+    APP->>APP: Assinar VC (eddsa-jcs-2022) e cifrar (sealed box X25519)
     APP->>IPFS: Publicar VC cifrada
     IPFS-->>APP: CID
     APP->>XRPL: CredentialCreate (Subject, CredentialType, URI = ipfs://CID)

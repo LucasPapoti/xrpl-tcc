@@ -1,23 +1,30 @@
 {
   "@context": [
     "https://www.w3.org/ns/did/v1",
-    "https://w3id.org/security/suites/jws-2020/v1"
+    "https://w3id.org/security/multikey/v1"
   ],
-  "id": "did:xrpl:0:rL1dDnftduf7gqVBhToyaG1MqH2JeT3914",
-  "authentication": [
+  "id": "did:xrpl:777:rs1L4f2Eu8rfhwvT4NczJAmXnxDKCkvVwk",
+  "verificationMethod": [
     {
-      "id": "#assinatura",
-      "type": "JsonWebKey2020",
-      "controller": "did:xrpl:0:rL1dDnftduf7gqVBhToyaG1MqH2JeT3914",
-      "publicKeyJwk": {
-        "kty": "EC",
-        "crv": "secp256k1",
-        "x": "tOmLW1Ns3uduL9wBycrf3rgeQGKkL0F6KyUz73x6Iak",
-        "y": "YEh07jGUu2lt2Wbq8rZ01Ly5h1x_pTJRRv2HoykNj70"
-      }
+      "id": "did:xrpl:777:rs1L4f2Eu8rfhwvT4NczJAmXnxDKCkvVwk#key-1",
+      "type": "Multikey",
+      "controller": "did:xrpl:777:rs1L4f2Eu8rfhwvT4NczJAmXnxDKCkvVwk",
+      "publicKeyMultibase": "z6Mkq66E5rSHYRbvhYeMEYRVPNu5HNKWuNfcp93oHJUmt3FP"
+    },
+    {
+      "id": "did:xrpl:777:rs1L4f2Eu8rfhwvT4NczJAmXnxDKCkvVwk#key-x25519",
+      "type": "Multikey",
+      "controller": "did:xrpl:777:rs1L4f2Eu8rfhwvT4NczJAmXnxDKCkvVwk",
+      "publicKeyMultibase": "z6LSeA1Jyw89tsMuUYtxoFWvcWxTTuguucsbcqLC8fpM5KsM"
     }
   ],
+  "authentication": [
+    "#key-1"
+  ],
+  "assertionMethod": [
+    "#key-1"
+  ],
   "keyAgreement": [
-    "#assinatura"
+    "#key-x25519"
   ]
 }

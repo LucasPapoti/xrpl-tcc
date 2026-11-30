@@ -1,0 +1,45 @@
+name: pistis-baseline
+
+# Linha de base: mesma imagem e mesmos amendments, exceto o PistisLending (network_id 778).
+# Mostra o XLS-66 original aceitando a originação sem conferir a credencial do Tomador.
+# RPC do val-1 publicado só em 127.0.0.1:6005.
+
+x-node: &node
+  image: ${XRPLD_IMAGE:-ghcr.io/brunolima2696/xrpld@sha256:687a7c9fc389673fa996790d246c6aea5a314cbb4a390c13f96c54e44214ec3e}
+  restart: unless-stopped
+  command: ["--conf=/etc/xrpld/xrpld.cfg", "${XRPLD_BOOT:---load}"]
+  cpus: 0.4
+  mem_limit: 1024m
+  networks: [baseline]
+  healthcheck:
+    test: ["CMD", "/usr/local/bin/xrpld", "--conf=/etc/xrpld/xrpld.cfg", "server_info"]
+    interval: 10s
+    timeout: 5s
+    retries: 30
+    start_period: 30s
+
+services:
+  val-1:
+    <<: *node
+    container_name: baseline-val-1
+    hostname: val-1
+    ports: ["127.0.0.1:6005:5005"]
+    volumes: [./nodes-baseline/val-1:/etc/xrpld:ro, val-1-data:/var/lib/xrpld]
+  val-2:
+    <<: *node
+    container_name: baseline-val-2
+    hostname: val-2
+    volumes: [./nodes-baseline/val-2:/etc/xrpld:ro, val-2-data:/var/lib/xrpld]
+  val-3:
+    <<: *node
+    container_name: baseline-val-3
+    hostname: val-3
+    volumes: [./nodes-baseline/val-3:/etc/xrpld:ro, val-3-data:/var/lib/xrpld]
+
+networks:
+  baseline: {}
+
+volumes:
+  val-1-data:
+  val-2-data:
+  val-3-data:

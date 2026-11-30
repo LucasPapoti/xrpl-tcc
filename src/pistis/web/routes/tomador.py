@@ -5,7 +5,13 @@ PAGE = {
     "description": "Solicite credenciais, origine empréstimos e acompanhe o pagamento.",
     "template": "tomador/index.html", "account": "Tomador",
     "steps": [
-        *credential_steps(), origination_step("tomador"),
+        *credential_steps(),
+        step("Apresentar Credencial", "Decifra a VC da Credential, assina uma VP com o desafio do Loan Broker e a entrega a ele.", [
+            field("credential_id", "Credential (vazio = primeira com URI)"),
+            field("challenge", "Desafio (vazio = último desafio aberto do Loan Broker)"),
+            field("domain", "Domain (vazio = DID do Loan Broker)"),
+        ], ("present_credential", "Apresentar credencial")),
+        origination_step("tomador"),
         step("Pagamento", "Selecione o empréstimo e informe o valor do pagamento.", [
             id_field("loan_id", "LoanID"), field("amount", "Valor do pagamento (XRP)", "100"),
         ], ("pay_loan", "Pagar empréstimo")),

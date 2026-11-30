@@ -1,10 +1,13 @@
-"""Manual DID flow using the same use cases as the interface, isolated test storage."""
+"""Manual identity and origination flow using the interface's use cases, with isolated test storage."""
 
 import json
 
 from src.pistis.application.common import Context
 from src.pistis.application import credentials, dids
+from src.pistis.application.depositante import operations as depositante
 from src.pistis.application.emissor_de_credenciais import operations as issuer
+from src.pistis.application.loan_broker import operations as broker
+from src.pistis.application.tomador import operations as tomador
 from src.pistis.infrastructure.audit import capture_result, operation_log
 from src.pistis.infrastructure.storage.json_store import JsonLinesStore, JsonStore
 from tests.utils.common import PROJECT_DIR, STATE_FILE, PENDING_LOAN_FILE
@@ -12,6 +15,8 @@ from tests.utils.rules import RULES_FILE
 
 ROLES = {"loan_broker": "loan_broker", "tomador": "tomador", "depositante": "depositante",
          "emissor_de_credenciais": "emissor_de_credenciais"}
+MODULES = {"loan_broker": broker, "tomador": tomador, "depositante": depositante,
+           "emissor_de_credenciais": issuer}
 
 
 def context():
@@ -23,6 +28,9 @@ def context():
 
 
 def read_document(path):
+    """File content, or "" when path is None (the use case then generates or omits the document)."""
+    if path is None:
+        return ""
     file = PROJECT_DIR / path
     return file.read_text(encoding="utf-8")
 
@@ -40,7 +48,7 @@ def run(role, operation, values):
         elif operation == "download_vc" and app_role in ("depositante", "tomador"):
             result = credentials.download_vc(ctx, app_role, values)
         else:
-            result = getattr(issuer, operation)(ctx, values)
+            result = getattr(MODULES[role], operation)(ctx, values)
         capture_result(result)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return result

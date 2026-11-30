@@ -21,6 +21,9 @@ PAGE = {
         step("Cobertura", "Gerencie a cobertura de primeiras perdas.", [
             id_field("loan_broker_id", "LoanBrokerID"), field("amount", "Cobertura (XRP)", "1000"),
         ], ("deposit_cover", "Depositar cobertura"), ("withdraw_cover", "Retirar cobertura")),
+        step("Subscrição", "Gere um desafio para o Tomador e verifique a VP recebida antes de propor o empréstimo.", [
+            field("tomador_address", "Tomador", source="tomador_address"), id_field("vault_id", "VaultID"),
+        ], ("issue_challenge", "Gerar desafio"), ("list_presentations", "Verificações recebidas")),
         origination_step("loan_broker"),
         step("Consulta", "Consulte um Vault ou um domínio no ledger. Para o domínio, são exibidos o proprietário e os pares Emissor/CredentialType aceitos; basta uma credencial válida compatível com um dos pares.", [
             id_field("vault_id", "VaultID"), field("domain_id", "DomainID"),

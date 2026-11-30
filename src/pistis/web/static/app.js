@@ -330,6 +330,11 @@ function showRequests(form, requests) {
         if (!response.ok) throw new Error(data.error || 'Não foi possível abrir a VP.');
         const selected = element('button', 'Usar pedido na emissão', 'button'); selected.type = 'button';
         selected.addEventListener('click', () => useRequest(request));
+        if (!data.result.vp) {
+          preview.replaceChildren(element('h3', 'Pedido sem VP anexada'),
+            element('p', 'A VP ao Emissor é opcional.'), selected);
+          return;
+        }
         const download = element('button', 'Baixar VP', 'button'); download.type = 'button';
         download.addEventListener('click', () => perform(form, 'download_vp', {request_id: request.id}));
         preview.replaceChildren(element('h3', 'VP associada ao pedido'),
@@ -402,6 +407,20 @@ function displayResult(form, operation, data) {
       'Emissor: ' + c.issuer + '\nTipo: ' + c.credential_type + '\nURI: ' + (c.uri || 'Não informada')
         + '\nExpiração: ' + formatCredentialExpiration(c.expiration),
       [['Baixar VC cifrada', c => perform(form, 'download_vc', {credential_id: c.id})]]);
+  } else if (operation === 'list_presentations') {
+    selectedRows('Verificações recebidas', data.presentations, p => {
+      const v = p.verification;
+      let text = 'Apresentação: ' + p.id + '\nTitular: ' + p.holder + '\nRecebida: ' + p.received_at + '\nSituação: ' + p.status;
+      if (v && v.status === 'valid') {
+        text += '\nEmissor: ' + v.issuer + '\nTipo: ' + v.credential_type + '\nClasse de risco: ' + v.risk_class
+          + '\nLimite recomendado: ' + v.recommended_limit.value + ' ' + v.recommended_limit.currency
+          + '\nPrazo máximo: ' + v.max_term_days + ' dias\nVálida até: ' + v.valid_until + '\nVerificada: ' + v.verified_at;
+      } else if (v) text += '\nMotivo: ' + v.reason;
+      return text;
+    }, [['Verificar apresentação selecionada', p => {
+      if (p.status !== 'received') { message.textContent = 'Esta apresentação já foi verificada.'; return; }
+      perform(form, 'verify_presentation', {...Object.fromEntries(new FormData(form)), presentation_id: p.id});
+    }]]);
   } else if (operation === 'list_proposals') {
     showProposals(form, data);
   } else if (operation === 'consult_logs') {

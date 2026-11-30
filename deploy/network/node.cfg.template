@@ -1,0 +1,63 @@
+[server]
+port_rpc_admin_local
+port_rpc_public
+port_peer
+
+[port_rpc_admin_local]
+port = 5006
+ip = 127.0.0.1
+admin = 127.0.0.1
+protocol = http
+
+[port_rpc_public]
+port = 5005
+ip = 0.0.0.0
+protocol = http
+
+[port_peer]
+port = 51235
+ip = 0.0.0.0
+protocol = peer
+
+# Até 1024 as transações não precisam do campo NetworkID.
+[network_id]
+__NETWORK_ID__
+
+# Só fala com os peers abaixo; [ips] preenchido desliga o bootstrap padrão (r.ripple.com).
+[peer_private]
+1
+
+[ips]
+__PEERS__
+
+[ips_fixed]
+__PEERS__
+
+__VALIDATION__
+[node_size]
+tiny
+
+[node_db]
+type = NuDB
+path = /var/lib/xrpld/nudb
+online_delete = 2000
+advisory_delete = 0
+
+[database_path]
+/var/lib/xrpld/db
+
+[debug_logfile]
+/var/log/xrpld/debug.log
+
+[ledger_history]
+2000
+
+# Votos: com --start, estes amendments já nascem ligados no ledger gênese.
+[amendments]
+__AMENDMENTS__
+
+[rpc_startup]
+{ "command": "log_level", "severity": "warning" }
+
+[ssl_verify]
+0

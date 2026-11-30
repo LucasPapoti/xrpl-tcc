@@ -7,6 +7,7 @@ from xrpl.core.addresscodec import is_valid_classic_address
 
 from src.pistis.application.common import text_hex
 from src.pistis.application.dids import did_id, document_json, ipfs, role_directory, save_download
+from src.pistis.infrastructure.document_crypto import decrypt_vc
 from src.pistis.infrastructure.storage.json_store import JsonStore
 
 
@@ -17,22 +18,51 @@ def request_credential(ctx, role, values):
     kind = values.get("credential_type") or ctx.credential_type(role, issuer)
     text_hex(kind)
     subject = ctx.address(role)
-    vp = document_json(values.get("vp_document", ""))
-    if (vp.get("holder") != did_id(subject) or "VerifiablePresentation" not in vp.get("type", [])
-            or not isinstance(vp.get("verifiableCredential"), list) or not vp["verifiableCredential"]
-            or not all(isinstance(vc, dict) for vc in vp["verifiableCredential"])):
-        raise ValueError("A VP deve identificar este titular e conter ao menos uma VC de evidência.")
+    # The VP to the Issuer is optional: evidence for the off-ledger assessment, never sent onward.
+    vp = document_json(values["vp_document"]) if values.get("vp_document") else None
+    if ctx.service:
+        # The request inbox lives only in the Issuer's service.
+        if issuer != ctx.address("emissor_de_credenciais"):
+            raise ValueError("Este serviço só envia pedidos ao Emissor configurado em EMISSOR_DE_CREDENCIAIS_ADDRESS.")
+        record = ctx.peers.post("emissor_de_credenciais", "credential-requests", {
+            "subject_role": role, "subject": subject, "issuer": issuer, "credential_type": kind, "vp": vp})
+        return {"result": "requested", "request": record}
+    return {"result": "requested", "request": register_request(ctx, role, subject, issuer, kind, vp)}
+
+
+def register_request(ctx, role, subject, issuer, kind, vp):
+    if vp is not None and (vp.get("holder") != did_id(subject) or "VerifiablePresentation" not in vp.get("type", [])):
+        raise ValueError("A VP anexada deve ser uma VerifiablePresentation deste titular.")
     if any(r["status"] == "pending" and (r["subject"], r["issuer"], r["credential_type"]) == (subject, issuer, kind)
            for r in ctx.requests.read()):
         raise ValueError("Já existe um pedido pendente para esta credencial.")
     record = {"id": uuid4().hex, "created_at": datetime.now(timezone.utc).isoformat(),
               "subject_role": role, "subject": subject, "issuer": issuer,
-              "credential_type": kind, "status": "pending", "vp_attached": True,
-              "vp_verification": "out_of_scope"}
-    # Private local inbox, never uploaded to IPFS or copied to operation logs.
-    JsonStore(role_directory(ctx, "emissor_de_credenciais") / "upload" / (record["id"] + ".vp.json")).write(vp)
+              "credential_type": kind, "status": "pending", "vp_attached": vp is not None}
+    if vp is not None:
+        # Private local inbox, never uploaded to IPFS or copied to operation logs.
+        JsonStore(role_directory(ctx, "emissor_de_credenciais") / "upload" / (record["id"] + ".vp.json")).write(vp)
     ctx.requests.append(record)
-    return {"result": "requested", "request": record}
+    return record
+
+
+def receive_request(ctx, sender, payload):
+    """Issuer side of the peer API: a holder service delivers a credential request."""
+    role = payload.get("subject_role")
+    if role not in ("depositante", "tomador") or sender != role:
+        raise ValueError("Somente o serviço do próprio titular pode pedir sua credencial.")
+    subject, issuer, kind = payload.get("subject"), payload.get("issuer"), payload.get("credential_type")
+    if subject != ctx.address(role):
+        raise ValueError("O titular do pedido não corresponde à conta pública configurada para o papel.")
+    if issuer != ctx.address("emissor_de_credenciais"):
+        raise ValueError("O pedido é destinado a outro Emissor.")
+    if not isinstance(kind, str):
+        raise ValueError("Informe o CredentialType.")
+    text_hex(kind)
+    vp = payload.get("vp")
+    if vp is not None and not isinstance(vp, dict):
+        raise ValueError("A VP anexada deve ser um objeto JSON.")
+    return register_request(ctx, role, subject, issuer, kind, vp)
 
 
 def snapshot(ctx):
@@ -94,7 +124,8 @@ def accept_credential(ctx, role, values):
     return ctx.send(role, {"TransactionType": "CredentialAccept", "Issuer": issuer, "CredentialType": kind})
 
 
-def download_vc(ctx, role, values):
+def credential_envelope(ctx, role, values):
+    """Encrypted VC referenced by the URI of one of this holder's Credentials."""
     account = ctx.address(role)
     ledger_hash, _ = snapshot(ctx)
     candidates = [obj for obj in account_credentials(ctx, account, ledger_hash)
@@ -107,6 +138,19 @@ def download_vc(ctx, role, values):
     envelope = ipfs(ctx).get_json(uri)
     if envelope.get("type") != "PistisEncryptedVC" or not envelope.get("recipient", "").startswith(did_id(account) + "#"):
         raise ValueError("O envelope cifrado não corresponde a este titular.")
+    return obj, uri, envelope
+
+
+def holder_vc(ctx, role, values):
+    obj, uri, envelope = credential_envelope(ctx, role, values)
+    vc = decrypt_vc(envelope, ctx.encryption_key(role))
+    if vc.get("credentialSubject", {}).get("id") != did_id(ctx.address(role)):
+        raise ValueError("A VC decifrada não pertence a este titular.")
+    return obj, uri, vc
+
+
+def download_vc(ctx, role, values):
+    obj, _, envelope = credential_envelope(ctx, role, values)
     return save_download(ctx, role, obj["index"] + ".vc.encrypted.json", envelope)
 
 

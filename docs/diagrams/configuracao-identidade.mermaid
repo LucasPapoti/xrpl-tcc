@@ -13,8 +13,8 @@ sequenceDiagram
     IPFS-->>APP: CID da metodologia
     APP-->>E: URI da metodologia salva no estado
 
-    E->>APP: DID — Upload DID (JSON público)
-    APP->>APP: Preencher referência à metodologia publicada
+    E->>APP: DID — Upload DID (sem arquivo: gerar)
+    APP->>APP: Gerar DID: #key-1 Multikey Ed25519 da conta e serviço de metodologia
     APP->>IPFS: Publicar documento DID do Emissor
     IPFS-->>APP: CID do documento DID
     APP-->>E: URI preenchida para XRPL DIDSet
@@ -22,7 +22,8 @@ sequenceDiagram
     APP->>XRPL: DIDSet assinado pelo Emissor (URI = ipfs://CID)
     XRPL-->>APP: Registro do DID confirmado
 
-    D->>APP: DID — Upload DID (JSON público)
+    D->>APP: DID — Upload DID (sem arquivo: gerar)
+    APP->>APP: Gerar DID: #key-1 Ed25519 da conta e #key-x25519 em keyAgreement
     APP->>IPFS: Publicar documento DID do Depositante
     IPFS-->>APP: CID do documento DID
     APP-->>D: URI preenchida para XRPL DIDSet
@@ -30,7 +31,8 @@ sequenceDiagram
     APP->>XRPL: DIDSet assinado pelo Depositante (URI = ipfs://CID)
     XRPL-->>APP: Registro do DID confirmado
 
-    T->>APP: DID — Upload DID (JSON público)
+    T->>APP: DID — Upload DID (sem arquivo: gerar)
+    APP->>APP: Gerar DID: #key-1 Ed25519 da conta e #key-x25519 em keyAgreement
     APP->>IPFS: Publicar documento DID do Tomador
     IPFS-->>APP: CID do documento DID
     APP-->>T: URI preenchida para XRPL DIDSet
@@ -53,4 +55,4 @@ sequenceDiagram
     APP-->>T: Exibir documentos e salvar cópias em data/tomador/download
 
     Note over APP,XRPL: XRPL registra referências e a aplicação consulta o IPFS
-    Note over D,T: Apresentação de VP e emissão de credenciais ocorrem nas etapas de autorização
+    Note over D,T: Emissão de credenciais e VP ao Loan Broker ocorrem nas etapas de autorização

@@ -1,25 +1,29 @@
 """Pistis web interface. Run: python -m src.pistis.web.app."""
 
 import argparse
+import hmac
+import ipaddress
 import json
+import shutil
 from datetime import datetime, timezone
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from string import Template
-from threading import Lock
+from threading import Lock, Thread
 from urllib.parse import parse_qs, urlsplit
 
 from src.pistis.infrastructure.config import settings
 from src.pistis.infrastructure.ledger import LedgerError
-from . import api
+from src.pistis.infrastructure.peers import PEER_PREFIX, ROLE_HEADER, TOKEN_HEADER
+from . import api, peer
 from .routes import PAGES
 from .routes.documentation import render_readme
 from .routes.flow import DIAGRAMS
 from .routes.forms import did_step, step
 
 WEB_DIR = Path(__file__).resolve().parent
-HTTP_LOG_FILE = WEB_DIR / "logfile.jsonl"
+HTTP_LOG_FILE = settings.DATA_DIR / "http-logfile.jsonl" if settings.ROLE else WEB_DIR / "logfile.jsonl"
 HTTP_LOG_LOCK = Lock()
 DIAGRAMS_DIR = settings.PROJECT_DIR / "docs" / "diagrams"
 PREFIX = "/poc-pistis"
@@ -31,6 +35,13 @@ NAVIGATION = [
     ("emissor-de-credenciais", "Emissor de Credenciais"),
     ("documentation", "Documentação"),
 ]
+ROLE_SLUGS = {role: slug for slug, role in api.ROLE_NAMES.items()}
+PEER_LOCK_TIMEOUT = 20
+
+
+def visible(slug):
+    """In service mode the interface shows only this service's role, plus overview and documentation."""
+    return not settings.ROLE or slug in ("", "flow", "documentation", ROLE_SLUGS[settings.ROLE])
 
 
 def template(name, **values):
@@ -83,7 +94,7 @@ def render_page(slug):
     page = PAGES[slug]
     navigation = "".join(
         f'<a href="{PREFIX}/{path}"' + (' aria-current="page"' if path == slug else '')
-        + f'>{label}</a>' for path, label in NAVIGATION
+        + f'>{label}</a>' for path, label in NAVIGATION if visible(path)
     )
     scripts = ""
     if slug == "flow":
@@ -117,7 +128,7 @@ def render_page(slug):
             f'<h2>{escape(PAGES[path]["title"])}</h2>'
             f'<p>{escape(PAGES[path]["description"])}</p>'
             '<span class="enter">Explorar área &rarr;</span></a>'
-            for index, (path, _) in enumerate((item for item in NAVIGATION if "steps" in PAGES[item[0]]), 1)
+            for index, (path, _) in enumerate((item for item in NAVIGATION if "steps" in PAGES[item[0]] and visible(item[0])), 1)
         )
         content = template(page["template"], cards=cards)
     else:
@@ -192,14 +203,65 @@ class PistisHandler(BaseHTTPRequestHandler):
         super().log_message(format, *args)
 
     def local_request(self):
-        host = self.headers.get("Host", "")
-        hosts = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}"}
+        if getattr(self.server, "peer", False):
+            return False
+        host = self.headers.get("Host", "").lower()
+        hosts = {f"127.0.0.1:{self.server.server_port}", f"localhost:{self.server.server_port}", *settings.ALLOWED_HOSTS}
         if host not in hosts:
             return False
         origin = self.headers.get("Origin")
         return not origin or origin == "http://" + host
 
+    def peer_request(self, method):
+        """Peer API: only on the internal peer port, from a private address, with the shared token."""
+        path = urlsplit(self.path).path
+        route = path.removeprefix(PEER_PREFIX + "/")
+        try:
+            client = ipaddress.ip_address(self.client_address[0])
+            internal = client.is_private or client.is_loopback
+        except ValueError:
+            internal = False
+        token = self.headers.get(TOKEN_HEADER, "")
+        if (not internal or not settings.PEER_TOKEN or not path.startswith(PEER_PREFIX + "/")
+                or not hmac.compare_digest(token.encode(), settings.PEER_TOKEN.encode())):
+            self.close_connection = True
+            self.json_response({"error": "Peer não autorizado."}, 403)
+            return
+        payload = {}
+        if method == "POST":
+            try:
+                if self.headers.get("Content-Type", "").split(";")[0] != "application/json":
+                    raise ValueError
+                size = int(self.headers.get("Content-Length", "0"))
+                if not 0 < size <= 1048576:
+                    raise ValueError
+                payload = json.loads(self.rfile.read(size))
+                if not isinstance(payload, dict):
+                    raise ValueError
+            except (ValueError, UnicodeError):
+                self.close_connection = True
+                self.json_response({"error": "Mensagem inválida."}, 400)
+                return
+        if not api.LOCK.acquire(timeout=PEER_LOCK_TIMEOUT):
+            self.json_response({"error": "O serviço está ocupado com outra operação. Tente novamente."}, 409)
+            return
+        try:
+            self.json_response({"result": peer.execute(method, route, self.headers.get(ROLE_HEADER, ""), payload)})
+        except LookupError:
+            self.json_response({"error": "Rota peer não encontrada neste serviço."}, 404)
+        except PermissionError as exc:
+            self.json_response({"error": str(exc)}, 403)
+        except (ValueError, LedgerError) as exc:
+            self.json_response({"error": str(exc)}, 400)
+        except Exception:
+            self.json_response({"error": "Falha interna no serviço."}, 500)
+        finally:
+            api.LOCK.release()
+
     def do_GET(self):
+        if getattr(self.server, "peer", False):
+            self.peer_request("GET")
+            return
         if not self.local_request():
             self.send_error(403)
             return
@@ -241,12 +303,15 @@ class PistisHandler(BaseHTTPRequestHandler):
             return
         if path.startswith(PREFIX + "/"):
             slug = path[len(PREFIX) + 1:].rstrip("/")
-            if slug in PAGES:
+            if slug in PAGES and visible(slug):
                 self.respond(render_page(slug).encode("utf-8"), "text/html; charset=utf-8")
                 return
         self.send_error(404, "Page not found")
 
     def do_POST(self):
+        if getattr(self.server, "peer", False):
+            self.peer_request("POST")
+            return
         if not self.local_request() or self.headers.get("X-Pistis-Request") != "1":
             self.close_connection = True
             self.json_response({"error": "Origem não permitida."}, 403)
@@ -306,17 +371,42 @@ class PistisHandler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def start_peer_server():
+    """Second listener for the peer API; the compose file never publishes this port."""
+    server = ThreadingHTTPServer((settings.BIND_HOST, settings.PEER_PORT), PistisHandler)
+    server.peer = True
+    Thread(target=server.serve_forever, daemon=True).start()
+    print(f"API entre serviços em {settings.BIND_HOST}:{settings.PEER_PORT}{PEER_PREFIX}/ (papel {settings.ROLE})", flush=True)
+    return server
+
+
+def ensure_rules_file():
+    """The Loan Broker service keeps rules.json in its volume, seeded from the versioned default."""
+    default = settings.PROJECT_DIR / "data" / "rules.json"
+    if not settings.RULES_FILE.exists() and default.exists():
+        settings.RULES_FILE.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(default, settings.RULES_FILE)
+
+
 def main():
     parser = argparse.ArgumentParser(description="Interface web Pistis.")
     parser.add_argument("--port", type=int, default=settings.GUI_PORT)
     args = parser.parse_args()
-    with ThreadingHTTPServer(("127.0.0.1", args.port), PistisHandler) as server:
-        print(f"Interface disponível em http://127.0.0.1:{server.server_port}{PREFIX}/", flush=True)
+    peer_server = None
+    if settings.ROLE:
+        if settings.ROLE == "loan_broker":
+            ensure_rules_file()
+        peer_server = start_peer_server()
+    with ThreadingHTTPServer((settings.BIND_HOST, args.port), PistisHandler) as server:
+        print(f"Interface disponível em http://{settings.BIND_HOST}:{server.server_port}{PREFIX}/", flush=True)
         print("Ctrl+C para encerrar.", flush=True)
         try:
             server.serve_forever()
         except KeyboardInterrupt:
             pass
+        finally:
+            if peer_server:
+                peer_server.shutdown()
 
 
 if __name__ == "__main__":

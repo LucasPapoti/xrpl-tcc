@@ -1,28 +1,26 @@
 {
   "@context": [
     "https://www.w3.org/ns/did/v1",
-    "https://w3id.org/security/suites/jws-2020/v1"
+    "https://w3id.org/security/multikey/v1"
   ],
-  "id": "did:xrpl:0:rpJFwKBmJsN18ix2cnNG1ttK1Wew2HWa3v",
-  "authentication": [
+  "id": "did:xrpl:777:r4MjPAkEhUgujgEjBbLVWcRWucqUCo7HT9",
+  "verificationMethod": [
     {
-      "id": "#assinatura",
-      "type": "JsonWebKey2020",
-      "controller": "did:xrpl:0:rpJFwKBmJsN18ix2cnNG1ttK1Wew2HWa3v",
-      "publicKeyJwk": {
-        "kty": "EC",
-        "crv": "secp256k1",
-        "x": "7v2xGptbwvOmz2wt2LxxWdl7PFg1A_cEWoPKBxuWmBk",
-        "y": "7QUQNLPfs1FisA4ojkEwGBU1B1P0ZcctG_BaF5dMFJ4"
-      }
+      "id": "did:xrpl:777:r4MjPAkEhUgujgEjBbLVWcRWucqUCo7HT9#key-1",
+      "type": "Multikey",
+      "controller": "did:xrpl:777:r4MjPAkEhUgujgEjBbLVWcRWucqUCo7HT9",
+      "publicKeyMultibase": "z6Mkt7MANeQBBYLYJvpuCeGXtiPiJm3q5k8J7RKVUCff1qFh"
     }
   ],
+  "authentication": [
+    "#key-1"
+  ],
   "assertionMethod": [
-    "#assinatura"
+    "#key-1"
   ],
   "service": [
     {
-      "id": "#metodologia",
+      "id": "did:xrpl:777:r4MjPAkEhUgujgEjBbLVWcRWucqUCo7HT9#metodologia",
       "type": "urn:pistis:service:methodology",
       "serviceEndpoint": "ipfs://CID_METODOLOGIA"
     }

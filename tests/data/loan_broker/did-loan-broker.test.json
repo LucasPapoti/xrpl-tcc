@@ -1,23 +1,21 @@
 {
   "@context": [
     "https://www.w3.org/ns/did/v1",
-    "https://w3id.org/security/suites/jws-2020/v1"
+    "https://w3id.org/security/multikey/v1"
   ],
-  "id": "did:xrpl:0:rMFM9n8r4b9CqbhxwQbNWEyeckEjYStcbN",
-  "authentication": [
+  "id": "did:xrpl:777:rGGhpcNZRbSG1VzKbUZUX9uTaNoGhuLkeK",
+  "verificationMethod": [
     {
-      "id": "#assinatura",
-      "type": "JsonWebKey2020",
-      "controller": "did:xrpl:0:rMFM9n8r4b9CqbhxwQbNWEyeckEjYStcbN",
-      "publicKeyJwk": {
-        "kty": "EC",
-        "crv": "secp256k1",
-        "x": "-ILgXVYFhSqiOWKOPjCmYCLViCqvH8JxKTIDSqqgAOU",
-        "y": "FqS1so0uCR35GWQcm7gysiOgqhj9Vm6dy2j3XFAtQbQ"
-      }
+      "id": "did:xrpl:777:rGGhpcNZRbSG1VzKbUZUX9uTaNoGhuLkeK#key-1",
+      "type": "Multikey",
+      "controller": "did:xrpl:777:rGGhpcNZRbSG1VzKbUZUX9uTaNoGhuLkeK",
+      "publicKeyMultibase": "z6MkkxiUduCb2ua7SsQKfT7341k5LJg3jQL28sXB64BuLt8s"
     }
   ],
-  "keyAgreement": [
-    "#assinatura"
+  "authentication": [
+    "#key-1"
+  ],
+  "assertionMethod": [
+    "#key-1"
   ]
 }

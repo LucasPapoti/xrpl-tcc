@@ -1,4 +1,4 @@
-"""Bounded access to the local Kubo API. No public gateway or remote server."""
+"""Bounded access to the Kubo API: localhost or a host listed in PISTIS_IPFS_ALLOWED_HOSTS. No public gateway."""
 
 import json
 import re
@@ -19,11 +19,14 @@ def cid_from_uri(value):
 
 
 class IPFS:
-    def __init__(self, url=None):
+    def __init__(self, url=None, allowed_hosts=None):
         self.url = (url or settings.IPFS_API).rstrip("/")
         parsed = urlsplit(self.url)
-        if parsed.scheme != "http" or parsed.hostname not in ("localhost", "127.0.0.1") or parsed.username:
-            raise ValueError("O IPFS deve usar a API HTTP local, sem credenciais na URL.")
+        allowed = settings.IPFS_ALLOWED_HOSTS if allowed_hosts is None else allowed_hosts
+        if parsed.username or parsed.password or "@" in parsed.netloc:
+            raise ValueError("A URL da API do IPFS não pode conter credenciais.")
+        if parsed.scheme != "http" or (parsed.hostname or "").lower() not in allowed:
+            raise ValueError("O IPFS deve usar a API HTTP local ou um host listado em PISTIS_IPFS_ALLOWED_HOSTS.")
 
     def add_json(self, document):
         content = json.dumps(document, ensure_ascii=False, separators=(",", ":")).encode()
@@ -35,7 +38,7 @@ class IPFS:
             response.raise_for_status()
             return cid_from_uri(response.json()["Hash"])
         except (requests.RequestException, KeyError, ValueError) as exc:
-            raise ValueError("Não foi possível publicar no IPFS local. Confira make status.") from exc
+            raise ValueError("Não foi possível publicar no IPFS configurado (IPFS_API).") from exc
 
     def get_json(self, uri):
         cid = cid_from_uri(uri)
@@ -53,4 +56,4 @@ class IPFS:
                 raise ValueError("O documento deve ser um objeto JSON.")
             return document
         except (requests.RequestException, UnicodeError, ValueError) as exc:
-            raise ValueError("Não foi possível ler um documento JSON do IPFS local.") from exc
+            raise ValueError("Não foi possível ler um documento JSON do IPFS configurado (IPFS_API).") from exc

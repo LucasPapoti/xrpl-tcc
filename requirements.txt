@@ -1,6 +1,5 @@
 xrpl-py==5.0.0
 base58==2.1.1
-ECPy==1.2.5
 pynacl==1.6.1
 python-dotenv==1.2.1
 requests==2.32.5

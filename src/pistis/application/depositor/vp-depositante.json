@@ -1,0 +1,43 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/credentials/v2"
+  ],
+  "type": [
+    "VerifiablePresentation"
+  ],
+  "holder": "did:xrpl:0:rsDEPyp71pT7hW9kXMrkiSHs9wt8KB3wLw",
+  "verifiableCredential": [
+    {
+      "@context": [
+        "https://www.w3.org/ns/credentials/v2",
+        {
+          "evidence": "urn:pistis:evidence",
+          "MockEvidenceCredential": "urn:pistis:MockEvidenceCredential"
+        }
+      ],
+      "type": [
+        "VerifiableCredential",
+        "MockEvidenceCredential"
+      ],
+      "issuer": "did:xrpl:0:rpJFwKBmJsN18ix2cnNG1ttK1Wew2HWa3v",
+      "credentialSubject": {
+        "id": "did:xrpl:0:rsDEPyp71pT7hW9kXMrkiSHs9wt8KB3wLw",
+        "evidence": "Informacoes ilustrativas para a solicitacao. Analise de credito fora do escopo."
+      },
+      "proof": {
+        "type": "DataIntegrityProof",
+        "cryptosuite": "mock-pistis-v1",
+        "verificationMethod": "did:xrpl:0:rpJFwKBmJsN18ix2cnNG1ttK1Wew2HWa3v#assinatura",
+        "proofPurpose": "assertionMethod",
+        "proofValue": "MOCK_SEM_ASSINATURA_CRIPTOGRAFICA"
+      }
+    }
+  ],
+  "proof": {
+    "type": "DataIntegrityProof",
+    "cryptosuite": "mock-pistis-v1",
+    "verificationMethod": "did:xrpl:0:rsDEPyp71pT7hW9kXMrkiSHs9wt8KB3wLw#assinatura",
+    "proofPurpose": "authentication",
+    "proofValue": "MOCK_SEM_ASSINATURA_CRIPTOGRAFICA"
+  }
+}

@@ -3,7 +3,7 @@
   "depositor": {
     "issuers": [
       {
-        "address": "rL7oLd4KDXcCfjPcCWpLF7WGATxPG7gcVp",
+        "address": "rpJFwKBmJsN18ix2cnNG1ttK1Wew2HWa3v",
         "credentialTypes": ["PISTIS:DEPOSITOR:v1"]
       }
     ]
@@ -11,7 +11,7 @@
   "borrower": {
     "issuers": [
       {
-        "address": "rL7oLd4KDXcCfjPcCWpLF7WGATxPG7gcVp",
+        "address": "rpJFwKBmJsN18ix2cnNG1ttK1Wew2HWa3v",
         "credentialTypes": ["PISTIS:CREDIT-ELIG:B:v1"]
       }
     ]

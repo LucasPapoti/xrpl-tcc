@@ -16,7 +16,7 @@ from . import api
 from .routes import PAGES
 from .routes.documentation import render_readme
 from .routes.flow import DIAGRAMS
-from .routes.forms import step
+from .routes.forms import did_step, step
 
 WEB_DIR = Path(__file__).resolve().parent
 HTTP_LOG_FILE = WEB_DIR / "logfile.jsonl"
@@ -35,6 +35,43 @@ NAVIGATION = [
 
 def template(name, **values):
     return Template((WEB_DIR / "templates" / name).read_text(encoding="utf-8")).substitute(values)
+
+
+def render_fields(fields, index, widget=""):
+    inputs = []
+    for field_index, spec in enumerate(fields):
+        label, value = spec["label"], spec["value"]
+        field_id = f"field-{index}-{field_index}"
+        attrs = (f'id="{field_id}" name="{escape(spec["name"], quote=True)}" '
+                 f'data-source="{escape(spec["source"], quote=True)}"')
+        hint = spec.get("hint", "")
+        if hint:
+            attrs += f' aria-describedby="{field_id}-hint"'
+        request_select = widget == "credential-request" and spec["name"] in ("issuer", "credential_type")
+        if spec["name"] in ("issuer", "credential_type") and not request_select:
+            attrs += f' list="{field_id}-options"'
+        if spec["readonly"]:
+            attrs += " readonly"
+        if request_select:
+            control = f'<select {attrs} required><option value="">Carregando opções…</option></select>'
+        elif spec["options"]:
+            control = f'<select {attrs}>' + "".join(
+                f'<option value="{escape(key, quote=True)}">{escape(option)}</option>' for key, option in spec["options"]
+            ) + '</select>'
+        else:
+            input_type = escape(spec.get("input_type", "text"), quote=True)
+            if input_type == "file":
+                attrs += ' accept="application/json,.json"'
+            if input_type == "number":
+                attrs += ' min="0" step="1"'
+            if spec.get("placeholder"):
+                attrs += f' placeholder="{escape(spec["placeholder"], quote=True)}"'
+            control = f'<input type="{input_type}" {attrs} value="{escape(value, quote=True)}" autocomplete="off">'
+        if spec["name"] in ("issuer", "credential_type") and not request_select:
+            control += f'<datalist id="{field_id}-options"></datalist>'
+        hint_html = f'<small class="field-hint" id="{field_id}-hint">{escape(hint)}</small>' if hint else ''
+        inputs.append(f'<label for="{field_id}">{escape(label)}{hint_html}{control}</label>')
+    return inputs
 
 
 def render_page(slug):
@@ -79,7 +116,7 @@ def render_page(slug):
         content = template(page["template"], cards=cards)
     else:
         tabs, forms = [], []
-        steps = [*page["steps"], step("Logs", "Registros das operações deste papel na interface.", [],
+        steps = [did_step(slug), *page["steps"], step("Logs", "Registros das operações deste papel na interface.", [],
                  ("consult_logs", "Atualizar logs"), widget="logs")]
         for index, operation in enumerate(steps):
             title, description, fields = operation["title"], operation["description"], operation["fields"]
@@ -88,51 +125,33 @@ def render_page(slug):
                 f'aria-controls="panel-{index}" aria-selected="{str(index == 0).lower()}" '
                 f'tabindex="{0 if index == 0 else -1}">{escape(title)}</button>'
             )
-            inputs = []
-            for field_index, spec in enumerate(fields):
-                label, value = spec["label"], spec["value"]
-                field_id = f"field-{index}-{field_index}"
-                attrs = (f'id="{field_id}" name="{escape(spec["name"], quote=True)}" '
-                         f'data-source="{escape(spec["source"], quote=True)}"')
-                hint = spec.get("hint", "")
-                if hint:
-                    attrs += f' aria-describedby="{field_id}-hint"'
-                request_select = operation.get("widget") == "credential-request" and spec["name"] in ("issuer", "credential_type")
-                if spec["name"] in ("issuer", "credential_type") and not request_select:
-                    attrs += f' list="{field_id}-options"'
-                if spec["readonly"]:
-                    attrs += " readonly"
-                if request_select:
-                    control = f'<select {attrs} required><option value="">Carregando opções…</option></select>'
-                elif spec["options"]:
-                    control = f'<select {attrs}>' + "".join(
-                        f'<option value="{escape(key, quote=True)}">{escape(option)}</option>' for key, option in spec["options"]
-                    ) + '</select>'
-                else:
-                    input_type = escape(spec.get("input_type", "text"), quote=True)
-                    if input_type == "number":
-                        attrs += ' min="0" step="1"'
-                    if spec.get("placeholder"):
-                        attrs += f' placeholder="{escape(spec["placeholder"], quote=True)}"'
-                    control = f'<input type="{input_type}" {attrs} value="{escape(value, quote=True)}" autocomplete="off">'
-                if spec["name"] in ("issuer", "credential_type") and not request_select:
-                    control += f'<datalist id="{field_id}-options"></datalist>'
-                hint_html = f'<small class="field-hint" id="{field_id}-hint">{escape(hint)}</small>' if hint else ''
-                inputs.append(f'<label for="{field_id}">{escape(label)}{hint_html}{control}</label>')
+            inputs = render_fields(fields, index, operation.get("widget", ""))
             widget = operation.get("widget", "")
             extra = '<div data-policy-editor></div>' if widget == "policy" else ''
             if widget == "logs":
                 extra = '<pre data-log-content aria-live="polite">Selecione Atualizar logs.</pre>'
+            button_type, action_attribute = ("button", "data-did-start") if widget == "did" else ("submit", "data-operation")
             forms.append(
                 f'<section class="operation" role="tabpanel" id="panel-{index}" '
                 f'aria-labelledby="tab-{index}"' + (' hidden' if index else '') + '>'
                 f'<h3>{escape(title)}</h3><p>{escape(description)}</p>'
                 f'<form data-role="{escape(slug, quote=True)}" data-widget="{widget}">{extra}<div class="fields">'
                 + ''.join(inputs) + '</div><div class="form-footer">'
-                + ''.join(f'<button type="submit" class="button primary" data-operation="{escape(name, quote=True)}">{escape(label)}</button>'
+                + ''.join(f'<button type="{button_type}" class="button primary" {action_attribute}="{escape(name, quote=True)}">{escape(label)}</button>'
                           for name, label in operation["buttons"])
                 + '</div></form></section>'
             )
+            for name, spec in operation.get("dialogs", {}).items():
+                modal_fields = ''.join(render_fields(spec["fields"], "did-" + name))
+                forms.append(
+                    f'<template data-did-operation="{escape(name, quote=True)}" '
+                    f'data-did-title="{escape(spec["title"], quote=True)}" '
+                    f'data-did-description="{escape(spec["description"], quote=True)}">'
+                    f'<form data-role="{escape(slug, quote=True)}" data-did-modal>'
+                    f'<div class="fields">{modal_fields}</div><div class="form-footer">'
+                    f'<button type="submit" class="button primary" data-operation="{escape(name, quote=True)}">'
+                    'Confirmar</button></div></form></template>'
+                )
         role_content = template(
             "role.html", title=escape(page["title"]), description=escape(page["description"]),
             account=escape(page["account"]), tabs="".join(tabs), forms="".join(forms),
@@ -194,6 +213,7 @@ class PistisHandler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         assets = {
+            f"{PREFIX}/static/did.css": ("did.css", "text/css; charset=utf-8"),
             f"{PREFIX}/static/style.css": ("style.css", "text/css; charset=utf-8"),
             f"{PREFIX}/static/theme.css": ("theme.css", "text/css; charset=utf-8"),
             f"{PREFIX}/static/app.js": ("app.js", "text/javascript; charset=utf-8"),
@@ -233,7 +253,7 @@ class PistisHandler(BaseHTTPRequestHandler):
             return
         try:
             size = int(self.headers.get("Content-Length", "0"))
-            if not 0 < size <= 65536:
+            if not 0 < size <= 1048576:
                 raise ValueError
             values = json.loads(self.rfile.read(size))
             if not isinstance(values, dict) or any(not isinstance(v, str) for v in values.values()):

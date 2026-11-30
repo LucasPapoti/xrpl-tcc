@@ -1,0 +1,23 @@
+{
+  "@context": [
+    "https://www.w3.org/ns/did/v1",
+    "https://w3id.org/security/suites/jws-2020/v1"
+  ],
+  "id": "did:xrpl:0:rMFM9n8r4b9CqbhxwQbNWEyeckEjYStcbN",
+  "authentication": [
+    {
+      "id": "#assinatura",
+      "type": "JsonWebKey2020",
+      "controller": "did:xrpl:0:rMFM9n8r4b9CqbhxwQbNWEyeckEjYStcbN",
+      "publicKeyJwk": {
+        "kty": "EC",
+        "crv": "secp256k1",
+        "x": "-ILgXVYFhSqiOWKOPjCmYCLViCqvH8JxKTIDSqqgAOU",
+        "y": "FqS1so0uCR35GWQcm7gysiOgqhj9Vm6dy2j3XFAtQbQ"
+      }
+    }
+  ],
+  "keyAgreement": [
+    "#assinatura"
+  ]
+}

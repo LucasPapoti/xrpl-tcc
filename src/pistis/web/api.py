@@ -5,6 +5,7 @@ from src.pistis.application.loan_broker import operations as broker
 from src.pistis.application.depositor import operations as depositor
 from src.pistis.application.borrower import operations as borrower
 from src.pistis.application.credential_issuer import operations as issuer
+from src.pistis.application import credentials, dids
 from src.pistis.infrastructure.config import settings
 from src.pistis.infrastructure.audit import capture_result, operation_log
 from src.pistis.infrastructure.storage.json_store import JsonLinesStore, JsonStore
@@ -21,7 +22,7 @@ OPERATIONS = {
     )},
     "depositor": {name: getattr(depositor, name) for name in ("request_credential", "pending_credentials", "active_credentials", "accept_credential", "deposit", "withdraw", "consult_vault")},
     "borrower": {name: getattr(borrower, name) for name in ("request_credential", "pending_credentials", "active_credentials", "accept_credential", "sign_submit_loan", "prepare_loan", "list_proposals", "discard_proposal", "pay_loan", "consult_loan", "consult_vault", "delete_loan")},
-    "credential-issuer": {name: getattr(issuer, name) for name in ("list_requests", "issue_credential", "revoke_credential", "consult_credentials")},
+    "credential-issuer": {name: getattr(issuer, name) for name in ("list_requests", "consult_request", "download_vp", "issue_credential", "revoke_credential", "consult_credentials")},
 }
 
 
@@ -40,6 +41,10 @@ def execute(role, operation, values, ctx=None):
 
 
 def _execute(role, operation, values, ctx):
+    if operation == "download_vc" and role in ("depositor", "borrower"):
+        return credentials.download_vc(ctx, ROLE_NAMES[role], values)
+    if operation in dids.OPERATIONS:
+        return dids.OPERATIONS[operation](ctx, ROLE_NAMES[role], values)
     if operation == "consult_logs":
         source = values.get("log_source") or "application"
         if source == "application":
@@ -80,5 +85,7 @@ def public_context(ctx=None):
             "depositor_domain_id", "borrower_domain_id", "vault_id", "loan_broker_id", "loan_id",
         ) if key in state}, "policies": policies,
         "warnings": warnings, "rules": JsonStore(ctx.rules_file).read(),
+        "did_uris": {slug: state.get("did_documents", {}).get(role, {}).get("uri", "")
+                     for slug, role in ROLE_NAMES.items()},
         "endpoint": settings.JSON_RPC_URL,
     }

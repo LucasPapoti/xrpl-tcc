@@ -25,6 +25,19 @@ dialog {
   background: var(--surface);
   color: var(--ink);
 }
+#dialog-result:empty {
+  display: none;
+}
+#dialog-content:not(:empty) + #close-dialog {
+  margin-top: 20px;
+}
+.confirmation-actions {
+  display: flex;
+  gap: 16px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  margin-top: 24px;
+}
 :is(#dialog-result, #policy-summary, #proposal-summary) {
   background: var(--paper);
   color: var(--ink);

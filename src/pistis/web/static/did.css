@@ -1,0 +1,5 @@
+.request-vp-grid { display:grid; grid-template-columns:minmax(220px,1fr) minmax(260px,1fr); gap:20px; }
+.request-vp-grid pre { white-space:pre-wrap; overflow-wrap:anywhere; max-height:45vh; overflow:auto; }
+.request-choice { display:block; width:100%; white-space:pre-wrap; text-align:left; margin-bottom:10px; overflow-wrap:anywhere; }
+.request-vp-grid section button { margin:8px 8px 0 0; }
+@media(max-width:700px) { .request-vp-grid { grid-template-columns:1fr; } }

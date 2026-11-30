@@ -1,0 +1,39 @@
+{
+  "nome": "Metodologia de emissão de credenciais Pistis",
+  "versao": "v1",
+  "descricao": "Catálogo de tipos emitidos por papel. Cada CID referencia o descritor específico das regras de emissão. Os critérios são ilustrativos na PoC; a análise de crédito permanece fora do escopo.",
+  "roles": [
+    {
+      "role": "depositor",
+      "nome": "Depositante",
+      "credenciais": [
+        {
+          "credentialType": "PISTIS:DEPOSITOR:v1",
+          "descricao": "Elegibilidade de Depositante",
+          "cid": "CID_REGRAS_DEPOSITOR_V1"
+        }
+      ]
+    },
+    {
+      "role": "borrower",
+      "nome": "Tomador",
+      "credenciais": [
+        {
+          "credentialType": "PISTIS:CREDIT-ELIG:A:v1",
+          "descricao": "Elegibilidade de crédito — classe A",
+          "cid": "CID_REGRAS_CREDIT_ELIG_A_V1"
+        },
+        {
+          "credentialType": "PISTIS:CREDIT-ELIG:B:v1",
+          "descricao": "Elegibilidade de crédito — classe B",
+          "cid": "CID_REGRAS_CREDIT_ELIG_B_V1"
+        },
+        {
+          "credentialType": "PISTIS:CREDIT-ELIG:C:v1",
+          "descricao": "Elegibilidade de crédito — classe C",
+          "cid": "CID_REGRAS_CREDIT_ELIG_C_V1"
+        }
+      ]
+    }
+  ]
+}

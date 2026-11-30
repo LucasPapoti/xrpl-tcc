@@ -4,6 +4,23 @@ name: xrpl-local
 x-xrpld-image: &xrpld-image ghcr.io/brunolima2696/xrpld@sha256:687a7c9fc389673fa996790d246c6aea5a314cbb4a390c13f96c54e44214ec3e
 
 services:
+  ipfs:
+    image: ipfs/kubo:v0.40.1
+    container_name: pistis-ipfs
+    command: ["daemon", "--offline", "--migrate=true"]
+    ports:
+      - "127.0.0.1:5001:5001"
+    volumes:
+      - ipfs-data:/data/ipfs
+      - ./ipfs-init.sh:/container-init.d/001-local.sh:ro
+    healthcheck:
+      test: ["CMD", "ipfs", "--api=/ip4/127.0.0.1/tcp/5001", "id"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+      start_period: 20s
+    restart: unless-stopped
+
   xrpld:
     image: *xrpld-image
     container_name: xrpld-local
@@ -47,5 +64,6 @@ services:
     restart: unless-stopped
 
 volumes:
+  ipfs-data:
   xrpld-data:
   xrpld-logs:

@@ -26,6 +26,7 @@ const dialog = document.getElementById('operation-dialog');
 const message = document.getElementById('dialog-message');
 const resultView = document.getElementById('dialog-result');
 const dialogContent = document.getElementById('dialog-content');
+const confirmationDialog = document.getElementById('confirmation-dialog');
 const prefix = '/poc-pistis/api';
 const pageRole = document.querySelector('form[data-role]')?.dataset.role;
 let context = null;
@@ -33,6 +34,19 @@ let busy = false;
 let refreshing = null;
 
 document.getElementById('close-dialog').addEventListener('click', () => dialog.close());
+document.getElementById('confirm-operation').addEventListener('click', () => confirmationDialog.close('confirmed'));
+document.getElementById('close-confirmation').addEventListener('click', () => confirmationDialog.close('cancelled'));
+function confirmOperation(title, text) {
+  if (confirmationDialog.open) return Promise.resolve(false);
+  document.getElementById('confirmation-title').textContent = title;
+  document.getElementById('confirmation-message').textContent = text;
+  confirmationDialog.returnValue = '';
+  return new Promise(resolve => {
+    confirmationDialog.addEventListener('close', () => resolve(confirmationDialog.returnValue === 'confirmed'), {once: true});
+    confirmationDialog.showModal();
+    document.getElementById('close-confirmation').focus();
+  });
+}
 function element(tag, text, className) {
   const item = document.createElement(tag);
   if (text != null) item.textContent = text;
@@ -45,6 +59,17 @@ function showDialog(title, text = '') {
   resultView.textContent = '';
   dialogContent.replaceChildren();
   if (!dialog.open) dialog.showModal();
+}
+function openDidOperation(operation) {
+  if (busy) return;
+  const source = document.querySelector(`template[data-did-operation="${operation}"]`);
+  if (!source) return;
+  showDialog(source.dataset.didTitle, source.dataset.didDescription);
+  dialogContent.append(source.content.cloneNode(true));
+  const form = dialogContent.querySelector('form[data-did-modal]');
+  form.addEventListener('submit', submitOperation);
+  fillForms();
+  form.querySelector('input, select, textarea')?.focus();
 }
 function roleOf(form) {
   return form.elements.namedItem('subject_role')?.value || pageRole;
@@ -90,6 +115,7 @@ function fillForms(forceSubject = null) {
       const source = input.dataset.source;
       let value;
       if (source.startsWith('state.')) value = context.state[source.slice(6)];
+      else if (source === 'did_uri') value = context.did_uris?.[pageRole];
       else if (source === 'issuer') value = context.accounts['credential-issuer'];
       else if (source === 'borrower_address') value = context.accounts.borrower;
       else if (source === 'broker_address') value = context.accounts['loan-broker'];
@@ -162,7 +188,8 @@ function renderPolicyEditor(editor) {
   });
   const reload = element('button', 'Recarregar regras do arquivo', 'button'); reload.type = 'button';
   reload.addEventListener('click', async () => {
-    if (window.confirm('Descartar alterações não salvas do editor?') && await refreshContext()) renderPolicyEditor(editor);
+    if (await confirmOperation('Recarregar regras', 'Descartar alterações não salvas do editor?')
+        && await refreshContext()) renderPolicyEditor(editor);
   });
   editor.append(reload);
 }
@@ -201,6 +228,40 @@ function selectedRows(title, items, describe, buttons, multiple = false) {
 function requestDescription(r) {
   return (r.subject_role === 'borrower' ? 'Tomador' : 'Depositante') + '\nSolicitante: ' + r.subject
     + '\nEmissor: ' + r.issuer + '\nTipo: ' + r.credential_type + '\nPedido: ' + r.id;
+}
+function downloadDocument(item) {
+  const blob = new Blob([JSON.stringify(item.document, null, 2)], {type: 'application/json'});
+  const url = URL.createObjectURL(blob);
+  const link = element('a'); link.href = url; link.download = item.filename;
+  link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function showRequests(form, requests) {
+  showDialog('Pedidos de credencial', requests.length ? 'Selecione um pedido para examinar a VP.' : 'Nenhum registro encontrado.');
+  const grid = element('div', null, 'request-vp-grid');
+  const list = element('div'); const preview = element('section');
+  grid.append(list, preview); dialogContent.append(grid);
+  requests.forEach(request => {
+    const button = element('button', requestDescription(request), 'button request-choice');
+    button.type = 'button';
+    button.addEventListener('click', async () => {
+      preview.replaceChildren(element('p', 'Carregando VP…'));
+      try {
+        const response = await fetch(prefix + '/credential-issuer/consult_request', {
+          method: 'POST', headers: {'Content-Type': 'application/json', 'X-Pistis-Request': '1'},
+          body: JSON.stringify({request_id: request.id}),
+        });
+        const data = await response.json();
+        if (!response.ok) throw new Error(data.error || 'Não foi possível abrir a VP.');
+        const selected = element('button', 'Usar pedido na emissão', 'button'); selected.type = 'button';
+        selected.addEventListener('click', () => useRequest(request));
+        const download = element('button', 'Baixar VP', 'button'); download.type = 'button';
+        download.addEventListener('click', () => perform(form, 'download_vp', {request_id: request.id}));
+        preview.replaceChildren(element('h3', 'VP associada ao pedido'),
+          element('pre', JSON.stringify(data.result.vp, null, 2)), download, selected);
+      } catch (error) { preview.replaceChildren(element('p', error.message)); }
+    });
+    list.append(button);
+  });
 }
 function useRequest(request) {
   const form = document.querySelector('[name="request_id"]').form;
@@ -253,12 +314,18 @@ function paymentIntervalSeconds(value) {
 }
 function displayResult(form, operation, data) {
   if (operation === 'list_requests') {
-    selectedRows('Pedidos de credencial', data.requests, requestDescription, [['Usar pedido na emissão', useRequest]]);
+    showRequests(form, data.requests);
   } else if (operation === 'pending_credentials') {
     selectedRows('Credenciais pendentes', data.credentials, c =>
       'Emissor: ' + c.issuer + '\nTipo: ' + c.credential_type + '\nConta: ' + c.subject
         + '\nExpiração: ' + formatCredentialExpiration(c.expiration),
-    [['Aceitar credencial', c => perform(form, 'accept_credential', {credential_id: c.id})]]);
+    [['Aceitar credencial', c => perform(form, 'accept_credential', {credential_id: c.id})],
+     ['Baixar VC cifrada', c => perform(form, 'download_vc', {credential_id: c.id})]]);
+  } else if (operation === 'active_credentials') {
+    selectedRows('Credenciais aceitas', data.credentials, c =>
+      'Emissor: ' + c.issuer + '\nTipo: ' + c.credential_type + '\nURI: ' + (c.uri || 'Não informada')
+        + '\nExpiração: ' + formatCredentialExpiration(c.expiration),
+      [['Baixar VC cifrada', c => perform(form, 'download_vc', {credential_id: c.id})]]);
   } else if (operation === 'list_proposals') {
     showProposals(form, data);
   } else if (operation === 'consult_logs') {
@@ -268,6 +335,11 @@ function displayResult(form, operation, data) {
   } else {
     message.textContent = operation.startsWith('consult_') || operation.endsWith('_credentials') ? 'Consulta concluída.' : 'Operação concluída.';
     resultView.textContent = JSON.stringify(data, null, 2);
+    if (['download_vp', 'download_did', 'download_vc'].includes(operation)) downloadDocument(data);
+    for (const item of data.downloads || []) {
+      const download = element('button', 'Baixar ' + item.filename, 'button'); download.type = 'button';
+      download.addEventListener('click', () => downloadDocument(item)); dialogContent.append(download);
+    }
     if (operation === 'issue_credential') {
       const requestForm = document.querySelector('[name="request_id"]').form;
       ['request_id', 'request_subject', 'request_role', 'request_type'].forEach(name => { requestForm.elements.namedItem(name).value = ''; });
@@ -278,7 +350,11 @@ async function perform(form, operation, values, confirmed = false) {
   if (busy) return;
   const readOnly = operation.startsWith('consult_') || operation.startsWith('list_')
     || ['pending_credentials', 'active_credentials'].includes(operation);
-  if (!readOnly && !confirmed && !window.confirm('Confirmar esta operação: ' + operation + '?')) return;
+  if (!readOnly && !confirmed) {
+    const label = form.querySelector(`[data-operation="${operation}"]`)?.textContent.trim() || operation;
+    if (!await confirmOperation('Confirmar operação', 'Confirmar esta operação: ' + label + '?')) return;
+  }
+  if (busy) return;
   busy = true;
   document.querySelectorAll('button[type="submit"]').forEach(item => { item.disabled = true; });
   showDialog('Operação', 'Processando. Aguarde a conclusão antes de repetir.');
@@ -306,8 +382,9 @@ document.getElementById('refresh-context')?.addEventListener('click', refreshCon
 document.querySelectorAll('[name="subject_role"], [name="issuer"]').forEach(input => {
   input.addEventListener('change', () => fillForms(input.form));
 });
-document.querySelectorAll('form[data-role]').forEach(form => form.addEventListener('submit', async event => {
+async function submitOperation(event) {
   event.preventDefault();
+  const form = event.currentTarget;
   if (busy) return;
   const button = event.submitter;
   const operation = button?.dataset.operation;
@@ -318,6 +395,14 @@ document.querySelectorAll('form[data-role]').forEach(form => form.addEventListen
     return;
   }
   const values = Object.fromEntries(new FormData(form));
+  try {
+    for (const [key, value] of Object.entries(values)) {
+      if (value instanceof File) {
+        if (value.size > 262144) throw new Error('Cada documento deve ter no máximo 256 KiB.');
+        values[key] = value.size ? await value.text() : '';
+      }
+    }
+  } catch (error) { showDialog('Upload inválido', error.message); return; }
   if (operation === 'prepare_loan') {
     try {
       values.payment_interval = paymentIntervalSeconds(values.payment_interval);
@@ -347,7 +432,11 @@ document.querySelectorAll('form[data-role]').forEach(form => form.addEventListen
         {...values, selected_credentials: JSON.stringify(selected)}, true)]], true);
     return;
   }
-  await perform(form, operation, values);
-}));
+  await perform(form, operation, values, form.hasAttribute('data-did-modal'));
+}
+document.querySelectorAll('form[data-role]').forEach(form => form.addEventListener('submit', submitOperation));
+document.querySelectorAll('[data-did-start]').forEach(button => {
+  button.addEventListener('click', () => openDidOperation(button.dataset.didStart));
+});
 if (pageRole) refreshContext();
-window.addEventListener('focus', () => { if (pageRole && !busy && !dialog.open) refreshContext(); });
+window.addEventListener('focus', () => { if (pageRole && !busy && !dialog.open && !confirmationDialog.open) refreshContext(); });

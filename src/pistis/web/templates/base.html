@@ -7,6 +7,7 @@
   <script src="/poc-pistis/static/theme.js"></script>
   <link rel="stylesheet" href="/poc-pistis/static/style.css">
   <link rel="stylesheet" href="/poc-pistis/static/theme.css">
+  <link rel="stylesheet" href="/poc-pistis/static/did.css">
   <script src="/poc-pistis/static/app.js" defer></script>
   $scripts
 </head>
@@ -29,6 +30,14 @@
     <pre id="dialog-result"></pre>
     <div id="dialog-content"></div>
     <button class="button primary" id="close-dialog">Fechar</button>
+  </dialog>
+  <dialog id="confirmation-dialog" aria-labelledby="confirmation-title" aria-describedby="confirmation-message">
+    <h2 id="confirmation-title">Confirmar operação</h2>
+    <p id="confirmation-message"></p>
+    <div class="confirmation-actions">
+      <button type="button" class="button primary" id="confirm-operation">Confirmar</button>
+      <button type="button" class="button" id="close-confirmation">Fechar</button>
+    </div>
   </dialog>
 </body>
 </html>

@@ -18,6 +18,17 @@ todo.txt
 /src/pistis/application/pending_loan_set.json
 /src/pistis/application/proposals.jsonl
 /src/pistis/application/credential_issuer/pending.jsonl
+/tests/emissor_de_credenciais/pending.jsonl
+/src/pistis/application/*/uploads/
+/src/pistis/application/*/downloads/
+/tests/*/uploads/
+/tests/*/downloads/
+/src/pistis/application/credential_issuer/docs/
+/tests/emissor_de_credenciais/docs/
+/ipfs/logs/
+/ipfs/downloads/
+/ipfs/data/
+/ipfs/staging/
 
 # Logs locais por papel
 /tests/*/logfile.jsonl
@@ -30,6 +41,5 @@ todo.txt
 /.vscode/
 
 # Implementação legado
-/ipfs/
 /verifier/
 /xrpl-module/

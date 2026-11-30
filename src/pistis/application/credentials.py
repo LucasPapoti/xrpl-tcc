@@ -6,6 +6,8 @@ from uuid import uuid4
 from xrpl.core.addresscodec import is_valid_classic_address
 
 from src.pistis.application.common import text_hex
+from src.pistis.application.dids import did_id, document_json, ipfs, role_directory, save_download
+from src.pistis.infrastructure.storage.json_store import JsonStore
 
 
 def request_credential(ctx, role, values):
@@ -15,12 +17,20 @@ def request_credential(ctx, role, values):
     kind = values.get("credential_type") or ctx.credential_type(role, issuer)
     text_hex(kind)
     subject = ctx.address(role)
+    vp = document_json(values.get("vp_document", ""))
+    if (vp.get("holder") != did_id(subject) or "VerifiablePresentation" not in vp.get("type", [])
+            or not isinstance(vp.get("verifiableCredential"), list) or not vp["verifiableCredential"]
+            or not all(isinstance(vc, dict) for vc in vp["verifiableCredential"])):
+        raise ValueError("A VP deve identificar este titular e conter ao menos uma VC de evidência.")
     if any(r["status"] == "pending" and (r["subject"], r["issuer"], r["credential_type"]) == (subject, issuer, kind)
            for r in ctx.requests.read()):
         raise ValueError("Já existe um pedido pendente para esta credencial.")
     record = {"id": uuid4().hex, "created_at": datetime.now(timezone.utc).isoformat(),
               "subject_role": role, "subject": subject, "issuer": issuer,
-              "credential_type": kind, "status": "pending"}
+              "credential_type": kind, "status": "pending", "vp_attached": True,
+              "vp_verification": "out_of_scope"}
+    # Private local inbox, never uploaded to IPFS or copied to operation logs.
+    JsonStore(role_directory(ctx, "credential_issuer") / "uploads" / (record["id"] + ".vp.json")).write(vp)
     ctx.requests.append(record)
     return {"result": "requested", "request": record}
 
@@ -50,7 +60,11 @@ def describe_credential(obj, close_time):
         kind = bytes.fromhex(kind).decode("utf-8")
     except (ValueError, UnicodeError):
         pass
-    return {"id": obj.get("index", ""), "subject": obj["Subject"], "issuer": obj["Issuer"],
+    try:
+        uri = bytes.fromhex(obj.get("URI", "")).decode("utf-8")
+    except (ValueError, UnicodeError):
+        uri = ""
+    return {"id": obj.get("index", ""), "subject": obj["Subject"], "issuer": obj["Issuer"], "uri": uri,
             "credential_type": kind, "credential_type_hex": obj["CredentialType"],
             "accepted": bool(obj.get("Flags", 0) & 0x10000),
             "expired": close_time > obj.get("Expiration", 0xFFFFFFFF),
@@ -78,6 +92,22 @@ def accept_credential(ctx, role, values):
         issuer = values.get("issuer") or ctx.address("credential_issuer")
         kind = text_hex(values.get("credential_type") or ctx.credential_type(role, issuer))
     return ctx.send(role, {"TransactionType": "CredentialAccept", "Issuer": issuer, "CredentialType": kind})
+
+
+def download_vc(ctx, role, values):
+    account = ctx.address(role)
+    ledger_hash, _ = snapshot(ctx)
+    candidates = [obj for obj in account_credentials(ctx, account, ledger_hash)
+                  if obj["Subject"] == account and obj.get("URI")]
+    selected = values.get("credential_id")
+    obj = next((obj for obj in candidates if not selected or obj.get("index") == selected), None)
+    if obj is None:
+        raise ValueError("Credential com URI não encontrada para este titular.")
+    uri = bytes.fromhex(obj["URI"]).decode("utf-8")
+    envelope = ipfs(ctx).get_json(uri)
+    if envelope.get("type") != "PistisEncryptedVC" or not envelope.get("recipient", "").startswith(did_id(account) + "#"):
+        raise ValueError("O envelope cifrado não corresponde a este titular.")
+    return save_download(ctx, role, obj["index"] + ".vc.encrypted.json", envelope)
 
 
 def consult_vault(ctx, values):

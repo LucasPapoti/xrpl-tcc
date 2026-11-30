@@ -5,6 +5,7 @@ import hashlib
 import os
 from decimal import Decimal, InvalidOperation
 
+from xrpl.constants import CryptoAlgorithm
 from xrpl.core.addresscodec import is_valid_classic_address
 from xrpl.wallet import Wallet
 
@@ -81,7 +82,7 @@ class Context:
         if not seed:
             raise ValueError(f"Configure {settings.ROLE_SEEDS[role]} no .env.")
         try:
-            return Wallet.from_seed(seed)
+            return Wallet.from_seed(seed, algorithm=CryptoAlgorithm.SECP256K1)
         except Exception:
             raise ValueError(f"Seed inválida para {role}.") from None
 

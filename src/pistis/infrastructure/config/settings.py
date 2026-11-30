@@ -30,3 +30,5 @@ PENDING_LOAN_FILE = STATE_FILE.parent / "pending_loan_set.json"
 JSON_RPC_URL = os.getenv("PISTIS_JSON_RPC_URL") or os.getenv("JSON_RPC_URL", "http://127.0.0.1:5005")
 GUI_PORT = int(os.getenv("GUI_PORT") or "8080")
 COUNTERPARTY_PREFIX = os.getenv("PISTIS_COUNTERPARTY_PREFIX") or "53545800"
+IPFS_API = os.getenv("IPFS_API") or "http://127.0.0.1:5001"
+DID_NETWORK_ID = os.getenv("PISTIS_DID_NETWORK_ID") or "0"

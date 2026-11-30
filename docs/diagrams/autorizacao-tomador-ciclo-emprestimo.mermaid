@@ -4,21 +4,40 @@ sequenceDiagram
     participant E as Emissor de Credenciais
     participant LB as Loan Broker
     participant APP as Aplicação Pistis
+    participant IPFS as IPFS local
     participant XRPL as XRP Ledger local
 
     Note over T,XRPL: Vault com BorrowerDomainID, cobertura e liquidez disponíveis
-    T->>APP: Solicitar Credencial (Emissor, tipo do Tomador)
-    Note over APP: Pedido local no pending.jsonl do Emissor
-    E->>APP: Verificar Pedidos — selecionar pedido e emitir
-    APP->>XRPL: CredentialCreate (Subject Tomador, CredentialType)
+    Note over T,IPFS: Identidade configurada 
+    T->>APP: Solicitar Credencial (Emissor, tipo, VP com VCs de evidência mockadas)
+    APP->>APP: Salvar pedido local e anexo VP privado para o Emissor
+    E->>APP: Verificar Pedidos — consultar e baixar VP localmente
+    APP-->>E: Exibir VP e salvar cópia em credential_issuer/docs
+    Note over E,APP: Verificação criptográfica da VP e análise de crédito fora do escopo
+    E->>APP: Emitir credencial para o pedido selecionado
+    APP->>XRPL: Consultar DID do Emissor e do Tomador
+    XRPL-->>APP: URIs dos documentos DID
+    APP->>IPFS: Obter documentos DID
+    IPFS-->>APP: Chaves públicas do Emissor e do Tomador
+    APP->>APP: Assinar VC de resultado e cifrar
+    APP->>IPFS: Publicar VC cifrada
+    IPFS-->>APP: CID
+    APP->>XRPL: CredentialCreate (Subject, CredentialType, URI = ipfs://CID)
     XRPL-->>APP: Credencial emitida
     Note over APP: Pedido marcado como issued após sucesso
     T->>APP: Credenciais Pendentes — selecionar e aceitar
     APP->>XRPL: CredentialAccept pelo Tomador
     XRPL-->>APP: Credencial aceita
 
-    LB->>APP: Originação — criar proposta de 100 XRP
-    Note over LB,APP: Uma parcela, intervalo de 86400 segundos e juros zero
+    T->>APP: Verificar Credenciais — selecionar e baixar VC cifrada
+    APP->>XRPL: Consultar Credential do Tomador e sua URI
+    XRPL-->>APP: URI do envelope cifrado
+    APP->>IPFS: Recuperar envelope cifrado
+    IPFS-->>APP: VC de resultado cifrada
+    APP-->>T: Salvar em borrower/downloads 
+
+    LB->>APP: Originação — criar proposta de <VALOR> XRP
+    Note over LB,APP: <N> parcelas, intervalo de <DD:MM:SS> e <Juros(%)>
     APP->>APP: Preparar LoanSet e assinar pela conta do Loan Broker
     Note over APP: Transação parcialmente assinada em proposals.jsonl, fora do ledger
     APP-->>LB: Proposta preparada
@@ -26,14 +45,16 @@ sequenceDiagram
     APP->>APP: Acrescentar assinatura do Tomador
     APP->>XRPL: Submeter LoanSet completo (VaultID, LoanBrokerID, termos)
     XRPL->>XRPL: Verificar assinaturas, referências e credenciamento pelo BorrowerDomainID
+    Note over XRPL: Validar Credential aceita e não expirada
     XRPL->>XRPL: Criar Loan com CredentialIssuer e CredentialType
-    XRPL-->>APP: LoanID e liberação de 100 XRP ao Tomador
+    XRPL-->>APP: LoanID e liberação de <VALOR> XRP ao Tomador
     T->>APP: Consultar Empréstimo — conferir Loan e credenciamento
     APP->>XRPL: Consultar Loan
     XRPL-->>APP: Estado e campos de credenciamento
 
-    T->>APP: Pagamento — pagar 100 XRP
-    APP->>XRPL: LoanPay (LoanID, 100 XRP)
+    T->>APP: Pagamento — pagar <VALOR> XRP
+    Note over T,XRPL: Pagamento e encerramento não revalidam o credenciamento do Tomador
+    APP->>XRPL: LoanPay (LoanID, <VALOR> XRP)
     XRPL-->>APP: Pagamento confirmado
     T->>APP: Consultar Empréstimo — conferir quitação
     APP->>XRPL: Consultar Loan
@@ -41,4 +62,3 @@ sequenceDiagram
     T->>APP: Encerramento — excluir Loan quitado
     APP->>XRPL: LoanDelete (LoanID)
     XRPL-->>APP: Objeto Loan excluído
-    Note over APP,XRPL: A liquidez permanece no Vault, sem saque ao final

@@ -4,9 +4,8 @@ sequenceDiagram
     participant APP as Aplicação Pistis
     participant XRPL as XRP Ledger local
 
-    Note over LB,XRPL: Chain iniciada e contas financiadas
-    LB->>APP: Política — salvar emissores e tipos de cada papel
-    Note over APP: Catálogo local em rules.json
+    LB->>APP: Política — salvar emissores e tipos de credencial para cada papel
+    APP ->> APP: Catálogo local em rules.json
     LB->>APP: Domínios — selecionar regras do Depositante
     APP->>XRPL: PermissionedDomainSet (regras selecionadas)
     XRPL-->>APP: DomainID
@@ -19,7 +18,7 @@ sequenceDiagram
     LB->>APP: Loan Broker — registrar
     APP->>XRPL: LoanBrokerSet (VaultID)
     XRPL-->>APP: LoanBrokerID
-    LB->>APP: Cobertura — depositar 1.000 XRP
-    APP->>XRPL: LoanBrokerCoverDeposit (LoanBrokerID, 1.000 XRP)
+    LB->>APP: Cobertura — depositar <VALOR> XRP
+    APP->>XRPL: LoanBrokerCoverDeposit (LoanBrokerID, <VALOR> XRP)
     XRPL-->>APP: Cobertura depositada
-    Note over APP: IDs registrados no estado da aplicação
+    APP ->> APP: IDs registrados no estado da aplicação

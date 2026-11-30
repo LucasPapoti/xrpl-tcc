@@ -45,13 +45,14 @@ xrpl-tcc/
 │   ├── xrpld.cfg                  # Portas, persistência e amendments locais
 │   └── ipfs-init.sh               # Configuração local do Kubo
 ├── ipfs/                          # Utilitários de upload/download de documentos JSON
+├── data/                          # Arquivos de estado, logs, DIDs, VCs e VPs
 ├── src/
 │   ├── pistis/
 │   │   ├── application/           # Operações por papel
 │   │   │   ├── loan_broker/       # Políticas, Domínios, Vault e Originação
-│   │   │   ├── depositor/         # Credenciamento e Liquidez
-│   │   │   ├── borrower/          # Credenciamento, Originação e Pagamento
-│   │   │   └── credential_issuer/ # Pedidos, Emissão e Revogação
+│   │   │   ├── depositante/         # Credenciamento e Liquidez
+│   │   │   ├── tomador/          # Credenciamento, Originação e Pagamento
+│   │   │   └── emissor_de_credenciais/ # Pedidos, Emissão e Revogação
 │   │   ├── infrastructure/        # Configuração, assinatura, RPC, persistência e logs
 │   │   └── web/                   # API local, rotas, templates, CSS e JavaScript
 │   └── xrpl/extensions/           # Campos de Pistis no codec do xrpl-py
@@ -61,7 +62,7 @@ xrpl-tcc/
 │   ├── tomador/                   # Scripts standalone do Tomador
 │   ├── emissor_de_credenciais/    # Scripts standalone do Emissor
 │   └── utils/                     # RPC, assinatura, estado, regras e logs dos testes
-├── scripts/project.py             # Rotinas auxiliares do Makefile
+├── scripts/project.py             # Rotinas auxiliares de orquestração do Makefile
 ├── Makefile                       # Preparação, execução e limpeza do ambiente
 └── requirements.txt               # Dependências Python
 ```
@@ -200,16 +201,16 @@ O volume `xrpl-local_ipfs-data` preserva documentos e pins do Kubo. Ele opera of
 
 | Arquivo | Conteúdo |
 |---|---|
-| `src/pistis/application/state.json` | IDs usados pela interface, conforme `STATE_FILE_PATH` |
-| `src/pistis/application/proposals.jsonl` | Propostas abertas, aceitas e descartadas |
-| `src/pistis/application/credential_issuer/pending.jsonl` | Pedidos de credencial e situação da emissão |
-| `logfile.jsonl` na pasta de cada papel | Registros das operações da interface ou dos testes |
+| `data/state.json` | IDs usados pela interface, conforme `STATE_FILE_PATH` |
+| `data/proposals.jsonl` | Propostas abertas, aceitas e descartadas |
+| `data/emissor_de_credenciais/pending.jsonl` | Pedidos de credencial e situação da emissão |
+| `logfile.jsonl` na pasta `data/<role>` de cada papel | Registros das operações da interface ou dos testes |
 | `src/pistis/web/logfile.jsonl` | Registros de acesso HTTP, também exibidos no terminal |
-| `credential_issuer/docs/<pedido>.vp.json` | VP privada associada ao pedido de credencial |
-| `<papel>/downloads/*.json` | Cópias locais de DIDs, metodologias e VPs, baixados via IPFS conforme o papel |
-| `tests/state.json` | IDs dos scripts standalone, conforme `STATE_TEST_FILE_PATH` |
-| `tests/pending_loan_set.json` | `LoanSet` parcialmente assinado pelos scripts |
-| `tests/emissor_de_credenciais/pending.jsonl` | Pedidos independentes dos scripts standalone |
+| `data/emissor_de_credenciais/download/<pedido>.vp.json` | VP privada associada ao pedido de credencial |
+| `data/<papel>/download/*.json` | Cópias locais de DIDs, metodologias e VPs, baixados via IPFS conforme o papel |
+| `tests/data/state.json` | IDs dos scripts standalone, conforme `STATE_TEST_FILE_PATH` |
+| `tests/data/pending_loan_set.json` | `LoanSet` parcialmente assinado pelos scripts |
+| `tests/data/emissor_de_credenciais/pending.jsonl` | Pedidos independentes dos scripts standalone |
 
 Esses arquivos são gerados durante o uso. Preservar os volumes do Docker não substitui a preservação dos arquivos locais de estado, pedidos e propostas.
 
@@ -224,12 +225,12 @@ A página inicial permite escolher o papel. Todas as áreas oferecem **Atualizar
 | Página | Função |
 |---|---|
 | **Visão geral** | Acesso às áreas dos quatro papéis. |
-| **Visão do Fluxo** | Exibe os três diagramas do fluxo pela interface. |
+| **Visão do Fluxo** | Exibe os quatro diagramas do fluxo pela interface. |
 | **Documentação** | Exibe o README do projeto. |
 
 ## DID  e Identidade
 
-**Upload DID** publica o documento público no IPFS e salva sua URI, preenchida automaticamente ao abrir **XRPL DIDSet**, que registra a referência no ledger. **Consultar DID** lê o objeto e o documento no IPFS; **Baixar DID** salva uma cópia local e oferece download pelo navegador. **Consultar e baixar DID e metodologia do Emissor** resolve o serviço de metodologia publicado no DID. `Data` e `DIDDocument` aceitam conteúdo UTF-8 opcional. Prefira preencher apenas `URI = ipfs://<CID>`; cada campo admite 256 bytes, convertidos para hexadecimal pela aplicação. Ao menos um deve ser preenchido. Cada role possui um exemplo de documento DID em `src/pistis/application/<role>`
+**Upload DID** publica o documento público no IPFS e salva sua URI, preenchida automaticamente ao abrir **XRPL DIDSet**, que registra a referência no ledger. **Consultar DID** lê o objeto e o documento no IPFS; **Baixar DID** salva uma cópia local e oferece download pelo navegador. **Consultar e baixar DID e metodologia do Emissor** resolve o serviço de metodologia publicado no DID. `Data` e `DIDDocument` aceitam conteúdo UTF-8 opcional. Prefira preencher apenas `URI = ipfs://<CID>`; cada campo admite 256 bytes, convertidos para hexadecimal pela aplicação. Ao menos um deve ser preenchido. Cada role possui um exemplo de documento DID em `data/<role>`
 
 ## Loan Broker
 
@@ -256,7 +257,7 @@ Salvar `rules.json` altera o catálogo local, não as regras dos domínios já c
 
 ## Depositante
 
-Rota: `/poc-pistis/depositor`.
+Rota: `/poc-pistis/depositante`.
 
 | Tela | Operações |
 |---|---|
@@ -269,13 +270,13 @@ Rota: `/poc-pistis/depositor`.
 | **Consultar Vault** | Resolver as regras dos dois domínios associados ao Vault no ledger. |
 | **Logs** | Carregar os registros das operações deste papel na interface. |
 
-Os exemplos DID, VC e VP para o Depositante ficam em `src/pistis/application/depositor/`; os scripts standalone usam cópias independentes em suas pastas de `tests/`, com sufixo `.test.json`.
+Os exemplos DID, VC e VP para o Depositante ficam em `data/depositante/`; os scripts standalone usam cópias independentes em suas pastas de `tests/data/`, com sufixo `.test.json`.
 
 A VP contém as VCs de evidência e é enviada apenas ao Emissor. Essas provas de entrada são mockadas: assinaturas, validade e conteúdo financeiro não são avaliados. A emissão e o aceite no ledger são operações separadas.
 
 ## Tomador
 
-Rota: `/poc-pistis/borrower`.
+Rota: `/poc-pistis/tomador`.
 
 | Tela | Operações |
 |---|---|
@@ -290,7 +291,7 @@ Rota: `/poc-pistis/borrower`.
 | **Encerramento** | Excluir o objeto Loan quitado com `LoanDelete`. |
 | **Logs** | Carregar os registros das operações deste papel na interface. |
 
-Os exemplos DID, VC e VP para o Tomador ficam em `src/pistis/application/borrower/`; os scripts standalone usam cópias independentes em suas pastas de `tests/`, com sufixo `.test.json`.
+Os exemplos DID, VC e VP para o Tomador ficam em `data/tomador/`; os scripts standalone usam cópias independentes em suas pastas de `tests/data/`, com sufixo `.test.json`.
 
 A VP contém as VCs de evidência e é enviada apenas ao Emissor. Essas provas de entrada são mockadas: assinaturas, validade e conteúdo financeiro não são avaliados. A emissão e o aceite no ledger são operações separadas.
 
@@ -300,7 +301,7 @@ Cada conta pode iniciar uma proposta pendente por vez. Não execute outras trans
 
 ## Emissor de Credenciais
 
-Rota: `/poc-pistis/credential-issuer`.
+Rota: `/poc-pistis/emissor-de-credenciais`.
 
 | Tela | Operações |
 |---|---|
@@ -312,9 +313,9 @@ Rota: `/poc-pistis/credential-issuer`.
 | **Logs** | Carregar os registros das operações deste papel na interface. |
 
 
-**Publicar metodologia** envia o JSON ao IPFS. Faça isso antes de **Upload DID**: o placeholder `CID_METODOLOGIA` é preenchido com a metodologia salva no estado. Os exemplos estão em `src/pistis/application/credential_issuer/`; os scripts standalone usam cópias independentes em `tests/emissor_de_credenciais/`, com sufixo `.test.json`.
+**Publicar metodologia** envia o JSON ao IPFS. Faça isso antes de **Upload DID**: o placeholder `CID_METODOLOGIA` é preenchido com a metodologia salva no estado. Os exemplos estão em `data/emissor_de_credenciais/`; os scripts standalone usam cópias independentes em `tests/data/emissor_de_credenciais/`, com sufixo `.test.json`.
 
-**Baixar VP** salva uma cópia em `src/pistis/application/credential_issuer/docs/<conta>-<pedido>.vp.json` e oferece download pelo navegador. A VP permanece local; não é publicada no IPFS nem enviada ao Loan Broker. Assinaturas, validade e conteúdo financeiro das provas de entrada não são avaliados.
+**Baixar VP** salva uma cópia em `data/emissor_de_credenciais/download/<conta>-<pedido>.vp.json` e oferece download pelo navegador. A VP permanece local; não é publicada no IPFS nem enviada ao Loan Broker. Assinaturas, validade e conteúdo financeiro das provas de entrada não são avaliados.
 
 Ao emitir, a aplicação gera uma VC de resultado, assina com a chave do Emissor e cifra usando ECDH secp256k1 com as chaves do Emissor e do destinatário, indicadas em `keyAgreement`. Somente o envelope cifrado é publicado no IPFS; `CredentialCreate.URI` recebe essa referência.
 
@@ -347,11 +348,11 @@ Com XRPL e IPFS saudáveis (`make status`), as quatro contas financiadas (`make 
 
 ### 1. Configuração de Identidade
 
-1.1. **Emissor → DID → Publicar metodologia:** selecione `src/pistis/application/credential_issuer/metodologia-emissor-de-credenciais.json` e publique no IPFS. Confira o CID retornado.
+1.1. **Emissor → DID → Publicar metodologia:** selecione `data/emissor_de_credenciais/metodologia-emissor-de-credenciais.json` e publique no IPFS. Confira o CID retornado.
 
-1.2. **Emissor → DID → Upload DID:** selecione `src/pistis/application/credential_issuer/did-emissor-de-credenciais.json`. A referência à metodologia publicada é preenchida automaticamente no documento enviado. Depois clique em **XRPL DIDSet**, mantendo a URI retornada. Os campos `Data` e `DIDDocument` podem ficar vazios.
+1.2. **Emissor → DID → Upload DID:** selecione `data/emissor_de_credenciais/did-emissor-de-credenciais.json`. A referência à metodologia publicada é preenchida automaticamente no documento enviado. Depois clique em **XRPL DIDSet**, mantendo a URI retornada. Os campos `Data` e `DIDDocument` podem ficar vazios.
 
-1.3. **Depositante e Tomador → DID:** cada papel seleciona seu `did-*.json`, em `src/pistis/application/depositor/` ou `src/pistis/application/borrower/`, usa **Upload DID** e executa **XRPL DIDSet** com a URI preenchida.
+1.3. **Depositante e Tomador → DID:** cada papel seleciona seu `did-*.json`, em `data/depositante/` ou `data/tomador/`, usa **Upload DID** e executa **XRPL DIDSet** com a URI preenchida.
 
 1.4. **Depositante e Tomador → DID:** clique em **Consultar e baixar DID e metodologia do Emissor** para conferir o catálogo de metodologias do Emissor.
 
@@ -369,11 +370,11 @@ Com XRPL e IPFS saudáveis (`make status`), as quatro contas financiadas (`make 
 
 3.1. **Depositante → Consultar Vault:** confira as regras dos domínios associados.
 
-3.2. **Depositante → Solicitar Credencial:** selecione o tipo aceito pelo domínio e anexe `src/pistis/application/depositor/vp-depositante.json`.
+3.2. **Depositante → Solicitar Credencial:** selecione o tipo aceito pelo domínio e anexe `data/depositante/vp-depositante.json`.
 
 3.3. **Emissor → Verificar Pedidos:** selecione o pedido do Depositante, confira a VP e (opcionalmente) use **Baixar VP**. Use o pedido na emissão e, em **Emitir Credencial**, defina expiração e emita. A aplicação publica a VC de resultado cifrada no IPFS e registra sua URI na Credential emitida.
 
-3.4. **Depositante → Credenciais Pendentes:** selecione e aceite sua credencial. Em **Verificar Credenciais**, selecione-a e use **Baixar VC cifrada** para baixar a VC de resultado associada, em `src/pistis/application/depositor/downloads`
+3.4. **Depositante → Credenciais Pendentes:** selecione e aceite sua credencial. Em **Verificar Credenciais**, selecione-a e use **Baixar VC cifrada** para baixar a VC de resultado associada, em `data/depositante/download`
 
 3.5. **Depositante → Depósito:** Defina **Valor do depósito (XRP)** e deposite a liquidez no Vault.
 
@@ -381,11 +382,11 @@ Com XRPL e IPFS saudáveis (`make status`), as quatro contas financiadas (`make 
 
 4.1. **Tomador → Consultar Vault:** confira as regras dos domínios associados.
 
-4.2. **Tomador → Solicitar Credencial:** selecione o tipo aceito pelo domínio e anexe `src/pistis/application/borrower/vp-tomador.json`.
+4.2. **Tomador → Solicitar Credencial:** selecione o tipo aceito pelo domínio e anexe `data/tomador/vp-tomador.json`.
 
 4.3. **Emissor → Verificar Pedidos:** selecione o pedido do Tomador, confira a VP e (opcionalmente ) use **Baixar VP**. Use o pedido na emissão e, em **Emitir Credencial**, defina expiração e emita. A aplicação publica a VC de resultado cifrada no IPFS e registra sua URI na Credencial emitida.
 
-4.4. **Tomador → Credenciais Pendentes:** selecione e aceite sua credencial. Em **Verificar Credenciais**, selecione-a e use **Baixar VC cifrada** para baixar a VC de resultado associada, em `src/pistis/application/borrower/downloads`.
+4.4. **Tomador → Credenciais Pendentes:** selecione e aceite sua credencial. Em **Verificar Credenciais**, selecione-a e use **Baixar VC cifrada** para baixar a VC de resultado associada, em `data/tomador/download`.
 
 4.5. **Loan Broker → Originação → Criar Proposta:** defina o **Valor do empréstimo (XRP)**, **Número de parcelas**, **Intervalo entre parcelas (DIAS:HORAS:MINUTOS)** e **Juros (%)**; prepare e assine.
 
@@ -522,7 +523,7 @@ Após `stop` ou `down`, use `make up` para retomar a chain com o mesmo ledger e 
 
 `reset` e `purge` apagam os estados da aplicação e dos testes, os pedidos de credencial, as propostas, as transações parcialmente assinadas e os logs locais, incluindo os acessos HTTP. Respeitam os caminhos configurados no `.env` e preservam `.env`, `rules.json`, `.venv` e código-fonte. **Não há backup dos dados removidos.** Após a limpeza, execute `make up`, `make fund` e refaça a configuração pela interface.
 
-A limpeza também remove o volume IPFS, os anexos de VP e os downloads JSON nas pastas de cada papel, tanto da interface quanto dos testes. Preserva os documentos de exemplo em `src/pistis/application/` e suas cópias `.test.json` em `tests/`. Cópias salvas fora do projeto pelo navegador não são removidas.
+A limpeza também remove o volume IPFS, os anexos de VP e os downloads JSON nas pastas de cada papel, tanto da interface quanto dos testes. Preserva os documentos de exemplo em `data/` e suas cópias `.test.json` em `tests/data/`. Cópias salvas fora do projeto pelo navegador não são removidas.
 
 
 [⬆ Voltar ao topo](#topo)

@@ -11,7 +11,7 @@ from src.pistis.infrastructure.storage.json_store import JsonStore
 
 
 def request_credential(ctx, role, values):
-    issuer = values.get("issuer") or ctx.address("credential_issuer")
+    issuer = values.get("issuer") or ctx.address("emissor_de_credenciais")
     if not is_valid_classic_address(issuer):
         raise ValueError("Endereço do Emissor inválido.")
     kind = values.get("credential_type") or ctx.credential_type(role, issuer)
@@ -30,7 +30,7 @@ def request_credential(ctx, role, values):
               "credential_type": kind, "status": "pending", "vp_attached": True,
               "vp_verification": "out_of_scope"}
     # Private local inbox, never uploaded to IPFS or copied to operation logs.
-    JsonStore(role_directory(ctx, "credential_issuer") / "uploads" / (record["id"] + ".vp.json")).write(vp)
+    JsonStore(role_directory(ctx, "emissor_de_credenciais") / "upload" / (record["id"] + ".vp.json")).write(vp)
     ctx.requests.append(record)
     return {"result": "requested", "request": record}
 
@@ -89,7 +89,7 @@ def accept_credential(ctx, role, values):
             raise ValueError("A credencial selecionada não está mais pendente para esta conta.")
         issuer, kind = credential["issuer"], credential["credential_type_hex"]
     else:
-        issuer = values.get("issuer") or ctx.address("credential_issuer")
+        issuer = values.get("issuer") or ctx.address("emissor_de_credenciais")
         kind = text_hex(values.get("credential_type") or ctx.credential_type(role, issuer))
     return ctx.send(role, {"TransactionType": "CredentialAccept", "Issuer": issuer, "CredentialType": kind})
 
@@ -119,7 +119,7 @@ def consult_vault(ctx, values):
     if vault.get("LedgerEntryType") != "Vault":
         raise ValueError("O identificador não corresponde a um Vault.")
     issuance = entry(mpt_issuance=vault["ShareMPTID"])
-    domains = {"depositor": issuance.get("DomainID"), "borrower": vault.get("BorrowerDomainID")}
+    domains = {"depositante": issuance.get("DomainID"), "tomador": vault.get("BorrowerDomainID")}
     policies = {}
     for role, domain_id in domains.items():
         if not domain_id:

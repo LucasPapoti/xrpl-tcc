@@ -2,27 +2,28 @@ from threading import Lock
 
 from src.pistis.application.common import Context
 from src.pistis.application.loan_broker import operations as broker
-from src.pistis.application.depositor import operations as depositor
-from src.pistis.application.borrower import operations as borrower
-from src.pistis.application.credential_issuer import operations as issuer
+from src.pistis.application.depositante import operations as depositante
+from src.pistis.application.tomador import operations as tomador
+from src.pistis.application.emissor_de_credenciais import operations as issuer
 from src.pistis.application import credentials, dids
 from src.pistis.infrastructure.config import settings
+from src.pistis.infrastructure.ledger import LedgerError
 from src.pistis.infrastructure.audit import capture_result, operation_log
 from src.pistis.infrastructure.storage.json_store import JsonLinesStore, JsonStore
 
 LOCK = Lock()
-ROLE_NAMES = {"loan-broker": "loan_broker", "depositor": "depositor", "borrower": "borrower", "credential-issuer": "credential_issuer"}
+ROLE_NAMES = {"loan-broker": "loan_broker", "depositante": "depositante", "tomador": "tomador", "emissor-de-credenciais": "emissor_de_credenciais"}
 OPERATIONS = {
     "loan-broker": {name: getattr(broker, name) for name in (
-        "create_depositor_domain", "create_borrower_domain", "create_private_vault",
+        "create_depositante_domain", "create_tomador_domain", "create_private_vault",
         "set_loan_broker", "deposit_cover", "withdraw_cover", "prepare_loan",
-        "discard_proposal", "consult_vault", "consult_domain", "set_borrower_domain",
+        "discard_proposal", "consult_vault", "consult_domain", "set_tomador_domain",
         "delete_loan_broker", "delete_vault", "delete_permissioned_domain",
         "consult_rules", "save_rules", "list_proposals", "accept_proposal",
     )},
-    "depositor": {name: getattr(depositor, name) for name in ("request_credential", "pending_credentials", "active_credentials", "accept_credential", "deposit", "withdraw", "consult_vault")},
-    "borrower": {name: getattr(borrower, name) for name in ("request_credential", "pending_credentials", "active_credentials", "accept_credential", "sign_submit_loan", "prepare_loan", "list_proposals", "discard_proposal", "pay_loan", "consult_loan", "consult_vault", "delete_loan")},
-    "credential-issuer": {name: getattr(issuer, name) for name in ("list_requests", "consult_request", "download_vp", "issue_credential", "revoke_credential", "consult_credentials")},
+    "depositante": {name: getattr(depositante, name) for name in ("request_credential", "pending_credentials", "active_credentials", "accept_credential", "deposit", "withdraw", "consult_vault")},
+    "tomador": {name: getattr(tomador, name) for name in ("request_credential", "pending_credentials", "active_credentials", "accept_credential", "sign_submit_loan", "prepare_loan", "list_proposals", "discard_proposal", "pay_loan", "consult_loan", "consult_vault", "delete_loan")},
+    "emissor-de-credenciais": {name: getattr(issuer, name) for name in ("list_requests", "consult_request", "download_vp", "issue_credential", "revoke_credential", "consult_credentials")},
 }
 
 
@@ -41,7 +42,7 @@ def execute(role, operation, values, ctx=None):
 
 
 def _execute(role, operation, values, ctx):
-    if operation == "download_vc" and role in ("depositor", "borrower"):
+    if operation == "download_vc" and role in ("depositante", "tomador"):
         return credentials.download_vc(ctx, ROLE_NAMES[role], values)
     if operation in dids.OPERATIONS:
         return dids.OPERATIONS[operation](ctx, ROLE_NAMES[role], values)
@@ -50,8 +51,8 @@ def _execute(role, operation, values, ctx):
         if source == "application":
             root, name = ctx.log_root, ROLE_NAMES[role]
         elif source == "tests":
-            root = settings.PROJECT_DIR / "tests"
-            name = {"loan-broker": "loan_broker", "borrower": "tomador", "depositor": "depositante", "credential-issuer": "emissor_de_credenciais"}[role]
+            root = settings.PROJECT_DIR / "tests" / "data"
+            name = {"loan-broker": "loan_broker", "tomador": "tomador", "depositante": "depositante", "emissor-de-credenciais": "emissor_de_credenciais"}[role]
         else:
             raise ValueError("Origem de logs inválida.")
         return {"source": source, "entries": JsonLinesStore(root / name / "logfile.jsonl").read()}
@@ -65,8 +66,39 @@ def _execute(role, operation, values, ctx):
     return handler(ctx, values)
 
 
-def public_context(ctx=None):
+def account_identity(ctx, role, account, state):
+    published = state.get("did_documents", {}).get(ROLE_NAMES[role], {})
+    info = {"did": dids.did_id(account), "did_status": "Não foi possível verificar",
+            "did_uri": published.get("uri", ""), "vc_uris": [], "credentials_status": ""}
+    if role == "emissor-de-credenciais":
+        info["methodology_uri"] = state.get("methodology_uri", "")
+    try:
+        ledger_hash, close_time = credentials.snapshot(ctx)
+        result = ctx.ledger.rpc("account_objects", account=account, type="did", ledger_hash=ledger_hash)
+        node = next((obj for obj in result["account_objects"] if obj.get("LedgerEntryType") == "DID"), None)
+        info["did_status"] = "Registrado" if node else "Não registrado"
+        if node:
+            info["did_uri"] = bytes.fromhex(node.get("URI", "")).decode("utf-8") or info["did_uri"]
+    except LedgerError as exc:
+        if str(exc) == "actNotFound":
+            info["did_status"] = "Não registrado"
+        return info
+    except (ValueError, KeyError, UnicodeError):
+        return info
+    if role in ("depositante", "tomador"):
+        try:
+            info["vc_uris"] = [credentials.describe_credential(obj, close_time)
+                               for obj in credentials.account_credentials(ctx, account, ledger_hash)
+                               if obj.get("Subject") == account and obj.get("URI")]
+            info["credentials_status"] = "Nenhuma VC referenciada no ledger."
+        except (LedgerError, ValueError, KeyError):
+            info["credentials_status"] = "Não foi possível consultar as VCs no ledger."
+    return info
+
+
+def public_context(ctx=None, role=None):
     ctx = ctx or Context()
+    requested_role = role
     accounts, warnings = {}, []
     for slug, role in ROLE_NAMES.items():
         try:
@@ -74,7 +106,7 @@ def public_context(ctx=None):
         except ValueError as exc:
             warnings.append(str(exc))
     policies = {}
-    for role in ("depositor", "borrower"):
+    for role in ("depositante", "tomador"):
         try:
             policies[role] = [{"issuer": account, "credential_type": kind} for account, kind in ctx.pairs(role)]
         except (ValueError, KeyError, OSError):
@@ -82,10 +114,12 @@ def public_context(ctx=None):
     state = ctx.state.read()
     return {
         "accounts": accounts, "state": {key: state[key] for key in (
-            "depositor_domain_id", "borrower_domain_id", "vault_id", "loan_broker_id", "loan_id",
+            "depositante_domain_id", "tomador_domain_id", "vault_id", "loan_broker_id", "loan_id",
         ) if key in state}, "policies": policies,
         "warnings": warnings, "rules": JsonStore(ctx.rules_file).read(),
         "did_uris": {slug: state.get("did_documents", {}).get(role, {}).get("uri", "")
                      for slug, role in ROLE_NAMES.items()},
         "endpoint": settings.JSON_RPC_URL,
+        "account_identity": account_identity(ctx, requested_role, accounts[requested_role], state)
+                            if requested_role in ROLE_NAMES and requested_role in accounts else None,
     }

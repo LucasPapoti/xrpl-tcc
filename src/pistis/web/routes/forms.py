@@ -20,7 +20,7 @@ def credential_fields():
 
 
 def subject_fields():
-    return [field("subject_role", "Papel do titular", options=[("depositor", "Depositante"), ("borrower", "Tomador")]),
+    return [field("subject_role", "Papel do titular", options=[("depositante", "Depositante"), ("tomador", "Tomador")]),
             field("subject_address", "Conta do titular", source="subject_address"),
             field("credential_type", "CredentialType", source="credential_type")]
 
@@ -38,7 +38,7 @@ def credential_steps():
 
 
 def did_step(role):
-    downloads = f"src/pistis/application/{role.replace('-', '_')}/downloads/"
+    downloads = f"data/{role.replace('-', '_')}/download/"
     dialogs = {
         "upload_did": {"fields": [field("did_document", "Documento DID (JSON)", input_type="file")]},
         "did_set": {"fields": [field("uri", "URI · ipfs://<CID>", source="did_uri"),
@@ -50,7 +50,7 @@ def did_step(role):
     }
     buttons = [("upload_did", "Upload DID"), ("did_set", "XRPL DIDSet"),
                ("consult_did", "Consultar DID"), ("download_did", "Baixar DID")]
-    if role == "credential-issuer":
+    if role == "emissor-de-credenciais":
         dialogs["upload_methodology"] = {"fields": [field("methodology_document", "Metodologia (JSON)", input_type="file")]}
         buttons.append(("upload_methodology", "Publicar metodologia"))
     else:
@@ -73,7 +73,7 @@ def did_step(role):
 
 
 def origination_step(role):
-    other = field("borrower_address", "Tomador", source="borrower_address") if role == "loan_broker" else field("broker_address", "Loan Broker", source="broker_address")
+    other = field("tomador_address", "Tomador", source="tomador_address") if role == "loan_broker" else field("broker_address", "Loan Broker", source="broker_address")
     return step("Originação", "Consulte propostas recebidas ou crie uma proposta para a contraparte.", [
         id_field("loan_broker_id", "LoanBrokerID"), id_field("vault_id", "VaultID"), other,
         field("principal", "Valor do empréstimo (XRP)", "100"), field("payment_total", "Número de parcelas", "1"),

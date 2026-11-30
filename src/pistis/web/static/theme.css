@@ -20,6 +20,28 @@
   flex-shrink: 0;
 }
 .topbar { gap: 16px; }
+.flow-part { cursor: pointer; }
+.flow-part:hover { border-color: var(--green); }
+.flow-part:focus-visible { outline: 2px solid var(--green); outline-offset: 4px; }
+#flow-dialog { width: calc(100vw - 48px); max-width: none; max-height: calc(100vh - 48px); }
+#flow-dialog .flow-viewport { max-height: 65vh; }
+#flow-dialog .flow-canvas { margin-inline: auto; }
+#close-flow-dialog { margin-top: 20px; }
+.topbar > span { flex: 1; }
+.navigation-toggle {
+  position: fixed;
+  bottom: 24px;
+  left: 24px;
+  z-index: 100;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  padding: 10px;
+  box-shadow: 0 4px 14px #0003;
+}
+[data-navigation-collapsed="true"] .workspace { margin-left: 0; }
+[data-navigation-collapsed="true"] main { max-width: none; }
 .field-hint { color: var(--muted); font-size: 11px; font-weight: 400; }
 dialog {
   background: var(--surface);
@@ -28,8 +50,24 @@ dialog {
 #dialog-result:empty {
   display: none;
 }
+dialog.expanded-logs {
+  width: min(1200px, calc(100vw - 48px));
+  max-width: calc(100vw - 48px);
+}
+dialog.expanded-logs #dialog-result {
+  max-height: 70vh;
+  font-family: monospace;
+  font-size: 12px;
+  line-height: 1.5;
+}
 #dialog-content:not(:empty) + #close-dialog {
   margin-top: 20px;
+}
+#dialog-content:has(> button) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
 }
 .confirmation-actions {
   display: flex;

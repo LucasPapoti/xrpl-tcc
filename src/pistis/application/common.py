@@ -73,8 +73,8 @@ class Context:
         self.state = state or JsonStore(settings.STATE_FILE)
         self.pending = pending or JsonStore(settings.PENDING_LOAN_FILE)
         self.rules_file = rules_file or settings.RULES_FILE
-        self.log_root = log_root or settings.PROJECT_DIR / "src" / "pistis" / "application"
-        self.requests = JsonLinesStore(self.log_root / "credential_issuer" / "pending.jsonl")
+        self.log_root = log_root or settings.PROJECT_DIR / "data"
+        self.requests = JsonLinesStore(self.log_root / "emissor_de_credenciais" / "pending.jsonl")
         self.proposals = JsonLinesStore(self.state.path.parent / "proposals.jsonl")
 
     def wallet(self, role):
@@ -110,7 +110,7 @@ class Context:
             raise ValueError("Esta conta iniciou uma proposta pendente. Aguarde seu aceite ou descarte-a antes de outra transação.")
 
     def send(self, role, transaction, created=None, state_key=None):
-        if role in ("loan_broker", "borrower"):
+        if role in ("loan_broker", "tomador"):
             self.ensure_no_pending(role)
         result = self.ledger.send(transaction, self.wallet(role))
         if created:

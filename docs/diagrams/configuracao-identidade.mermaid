@@ -43,14 +43,14 @@ sequenceDiagram
     XRPL-->>APP: URI do documento DID
     APP->>IPFS: Recuperar DID e catálogo referenciado no documento
     IPFS-->>APP: Documento DID e catálogo de metodologias
-    APP-->>D: Exibir documentos e salvar cópias em depositor/downloads
+    APP-->>D: Exibir documentos e salvar cópias em data/depositante/download
 
     T->>APP: Consultar e baixar DID e metodologia do Emissor
     APP->>XRPL: Consultar objeto DID do Emissor
     XRPL-->>APP: URI do documento DID
     APP->>IPFS: Recuperar DID e catálogo referenciado no documento
     IPFS-->>APP: Documento DID e catálogo de metodologias
-    APP-->>T: Exibir documentos e salvar cópias em borrower/downloads
+    APP-->>T: Exibir documentos e salvar cópias em data/tomador/download
 
     Note over APP,XRPL: XRPL registra referências e a aplicação consulta o IPFS
     Note over D,T: Apresentação de VP e emissão de credenciais ocorrem nas etapas de autorização

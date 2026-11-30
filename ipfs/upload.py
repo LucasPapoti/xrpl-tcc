@@ -6,7 +6,7 @@ from src.pistis.application.dids import document_json, public_document
 from src.pistis.infrastructure.audit import operation_log
 from src.pistis.infrastructure.ipfs import IPFS
 
-FILE_PATH = "metodologia-emissor-de-credenciais.json"
+FILE_PATH = "data/emissor_de_credenciais/metodologia-emissor-de-credenciais.json"
 
 
 def main():

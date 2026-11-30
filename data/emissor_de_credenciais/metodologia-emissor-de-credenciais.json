@@ -4,18 +4,18 @@
   "descricao": "Catálogo de tipos emitidos por papel. Cada CID referencia o descritor específico das regras de emissão. Os critérios são ilustrativos na PoC; a análise de crédito permanece fora do escopo.",
   "roles": [
     {
-      "role": "depositor",
+      "role": "depositante",
       "nome": "Depositante",
       "credenciais": [
         {
           "credentialType": "PISTIS:DEPOSITOR:v1",
           "descricao": "Elegibilidade de Depositante",
-          "cid": "CID_REGRAS_DEPOSITOR_V1"
+          "cid": "CID_REGRAS_DEPOSITANTE_V1"
         }
       ]
     },
     {
-      "role": "borrower",
+      "role": "tomador",
       "nome": "Tomador",
       "credenciais": [
         {

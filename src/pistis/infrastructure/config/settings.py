@@ -10,9 +10,9 @@ load_dotenv(PROJECT_DIR / ".env")
 
 ROLE_SEEDS = {
     "loan_broker": "LOAN_BROKER_SEED",
-    "depositor": "DEPOSITOR_SEED",
-    "borrower": "BORROWER_SEED",
-    "credential_issuer": "ISSUER_SEED",
+    "depositante": "DEPOSITANTE_SEED",
+    "tomador": "TOMADOR_SEED",
+    "emissor_de_credenciais": "EMISSOR_DE_CREDENCIAIS_SEED",
     "genesis": "GENESIS_SEED",
 }
 
@@ -22,9 +22,9 @@ def project_path(variable, default):
     return path if path.is_absolute() else PROJECT_DIR / path
 
 
-STATE_FILE = project_path("STATE_FILE_PATH", "src/pistis/application/state.json")
+STATE_FILE = project_path("STATE_FILE_PATH", "data/state.json")
 RULES_FILE = project_path(
-    "LOAN_BROKER_RULES_PATH", "src/pistis/application/loan_broker/rules.json",
+    "LOAN_BROKER_RULES_PATH", "data/rules.json",
 )
 PENDING_LOAN_FILE = STATE_FILE.parent / "pending_loan_set.json"
 JSON_RPC_URL = os.getenv("PISTIS_JSON_RPC_URL") or os.getenv("JSON_RPC_URL", "http://127.0.0.1:5005")

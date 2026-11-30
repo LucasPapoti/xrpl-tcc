@@ -3,7 +3,7 @@ from .forms import field, step, subject_fields
 PAGE = {
     "title": "Emissor de Credenciais",
     "description": "Consulte os pedidos e emita atestações para os participantes.",
-    "template": "credential_issuer/index.html", "account": "Emissor",
+    "template": "emissor_de_credenciais/index.html", "account": "Emissor",
     "steps": [
         step("Verificar Pedidos", "Selecione um pedido pendente dirigido à sua conta.", [],
              ("list_requests", "Verificar pedidos")),
@@ -17,7 +17,7 @@ PAGE = {
         step("Revogação", "Identifique a credencial que deseja revogar.",
              subject_fields(), ("revoke_credential", "Revogar credencial")),
         step("Consulta", "Filtre as credenciais emitidas por papel do titular.", [
-            field("subject_role", "Papel do titular", options=[("depositor", "Depositante"), ("borrower", "Tomador")]),
+            field("subject_role", "Papel do titular", options=[("depositante", "Depositante"), ("tomador", "Tomador")]),
         ], ("consult_credentials", "Consultar credenciais")),
     ],
 }

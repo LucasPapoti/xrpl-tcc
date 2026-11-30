@@ -1,10 +1,10 @@
 from tests.utils.did import run
 
-ISSUER_ADDRESS = None
+EMISSOR_DE_CREDENCIAIS_ADDRESS = None
 
 
 def main():
-    run("depositante", "consult_issuer", {"issuer": ISSUER_ADDRESS or ""})
+    run("depositante", "consult_issuer", {"issuer": EMISSOR_DE_CREDENCIAIS_ADDRESS or ""})
 
 
 if __name__ == "__main__":

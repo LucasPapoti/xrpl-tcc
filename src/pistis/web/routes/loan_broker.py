@@ -8,11 +8,11 @@ PAGE = {
         step("Política", "Edite o rules.json de Depositantes e Tomadores. Isso não altera domínios já criados.", [],
              ("save_rules", "Salvar regras"), widget="policy"),
         step("Domínios", "Selecione as regras que cada domínio aceitará.", [],
-             ("create_depositor_domain", "Criar domínio do Depositante"),
-             ("create_borrower_domain", "Criar domínio do Tomador")),
+             ("create_depositante_domain", "Criar domínio do Depositante"),
+             ("create_tomador_domain", "Criar domínio do Tomador")),
         step("Vault", "Associe as duas políticas ao Vault privado.", [
-            id_field("depositor_domain_id", "DomainID · Depositantes"),
-            id_field("borrower_domain_id", "BorrowerDomainID · Tomadores"),
+            id_field("depositante_domain_id", "DomainID · Depositantes"),
+            id_field("tomador_domain_id", "BorrowerDomainID · Tomadores"),
             field("assets_maximum", "Limite do Vault (XRP)", "100000"),
         ], ("create_private_vault", "Criar Vault privado")),
         step("Loan Broker", "Registre o Loan Broker antes de depositar sua cobertura.", [
@@ -27,8 +27,8 @@ PAGE = {
         ], ("consult_vault", "Consultar Vault"), ("consult_domain", "Consultar domínio")),
         step("Exclusão", "Exclua objetos somente após retirar liquidez, cobertura e obrigações.", [
             id_field("loan_broker_id", "LoanBrokerID"), id_field("vault_id", "VaultID"),
-            field("subject_role", "Domínio a excluir", options=[("borrower", "Tomador"), ("depositor", "Depositante")]),
-            id_field("borrower_domain_id", "BorrowerDomainID"), id_field("depositor_domain_id", "DomainID"),
+            field("subject_role", "Domínio a excluir", options=[("tomador", "Tomador"), ("depositante", "Depositante")]),
+            id_field("tomador_domain_id", "BorrowerDomainID"), id_field("depositante_domain_id", "DomainID"),
         ], ("delete_loan_broker", "Excluir Loan Broker"), ("delete_vault", "Excluir Vault"),
              ("delete_permissioned_domain", "Excluir domínio selecionado")),
     ],

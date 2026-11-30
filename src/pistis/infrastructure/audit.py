@@ -59,7 +59,7 @@ def capture_identifiers(values):
     if record is not None:
         record.setdefault("identifiers", {}).update({
             key: value for key, value in values.items()
-            if key in ("depositor_domain_id", "borrower_domain_id", "vault_id", "loan_broker_id", "loan_id")
+            if key in ("depositante_domain_id", "tomador_domain_id", "vault_id", "loan_broker_id", "loan_id")
         })
 
 

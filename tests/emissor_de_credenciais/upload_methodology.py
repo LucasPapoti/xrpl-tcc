@@ -1,6 +1,6 @@
 from tests.utils.did import read_document, run
 
-METHODOLOGY_FILE = "metodologia-emissor-de-credenciais.json"
+METHODOLOGY_FILE = "tests/data/emissor_de_credenciais/metodologia-emissor-de-credenciais.test.json"
 
 
 def main():

@@ -1,12 +1,12 @@
 from tests.utils.did import read_document, run
 
-VP_FILE = "tests/tomador/vp-tomador.test.json"
-ISSUER_ADDRESS = None
+VP_FILE = "tests/data/tomador/vp-tomador.test.json"
+EMISSOR_DE_CREDENCIAIS_ADDRESS = None
 CREDENTIAL_TYPE = None
 
 
 def main():
-    run("tomador", "request_credential", {"issuer": ISSUER_ADDRESS or "",
+    run("tomador", "request_credential", {"issuer": EMISSOR_DE_CREDENCIAIS_ADDRESS or "",
         "credential_type": CREDENTIAL_TYPE or "", "vp_document": read_document(VP_FILE)})
 
 

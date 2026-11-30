@@ -3,7 +3,7 @@ from .forms import credential_steps, field, id_field, step
 PAGE = {
     "title": "Depositante",
     "description": "Solicite credenciais e gerencie a liquidez depositada no Vault.",
-    "template": "depositor/index.html", "account": "Depositante",
+    "template": "depositante/index.html", "account": "Depositante",
     "steps": [
         *credential_steps(),
         step("Depósito", "Escolha o Vault privado e o valor que deseja depositar.", [

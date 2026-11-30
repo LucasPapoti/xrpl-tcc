@@ -10,29 +10,28 @@ todo.txt
 
 
 # Arquivos de estado locais dos testes
-/tests/state.json
-/tests/pending_loan_set.json
+/tests/data/state.json
+/tests/data/pending_loan_set.json
+/tests/data/proposals.jsonl
 
 # Estado local da aplicação
-/src/pistis/application/state.json
-/src/pistis/application/pending_loan_set.json
-/src/pistis/application/proposals.jsonl
-/src/pistis/application/credential_issuer/pending.jsonl
-/tests/emissor_de_credenciais/pending.jsonl
-/src/pistis/application/*/uploads/
-/src/pistis/application/*/downloads/
-/tests/*/uploads/
-/tests/*/downloads/
-/src/pistis/application/credential_issuer/docs/
-/tests/emissor_de_credenciais/docs/
+/data/state.json
+/data/pending_loan_set.json
+/data/proposals.jsonl
+/data/emissor_de_credenciais/pending.jsonl
+/tests/data/emissor_de_credenciais/pending.jsonl
+/data/*/upload/
+/data/*/download/
+/tests/data/*/upload/
+/tests/data/*/download/
 /ipfs/logs/
 /ipfs/downloads/
 /ipfs/data/
 /ipfs/staging/
 
 # Logs locais por papel
-/tests/*/logfile.jsonl
-/src/pistis/application/*/logfile.jsonl
+/tests/data/*/logfile.jsonl
+/data/*/logfile.jsonl
 /src/pistis/web/logfile.jsonl
 
 

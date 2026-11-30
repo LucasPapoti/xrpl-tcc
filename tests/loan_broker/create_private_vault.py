@@ -2,7 +2,7 @@ from tests.utils.common import created_id, load_state, save_state, send, logged_
 
 SEED = None
 DOMAIN_ID = None
-BORROWER_DOMAIN_ID = None
+TOMADOR_DOMAIN_ID = None
 ASSETS_MAXIMUM_DROPS = "100000000000"
 
 
@@ -13,8 +13,8 @@ def main():
         "TransactionType": "VaultCreate",
         "Asset": {"currency": "XRP"},
         "Flags": 0x00010000,
-        "DomainID": DOMAIN_ID or state["depositor_domain_id"],
-        "BorrowerDomainID": BORROWER_DOMAIN_ID or state["borrower_domain_id"],
+        "DomainID": DOMAIN_ID or state["depositante_domain_id"],
+        "BorrowerDomainID": TOMADOR_DOMAIN_ID or state["tomador_domain_id"],
         "AssetsMaximum": ASSETS_MAXIMUM_DROPS,
         "WithdrawalPolicy": 1,
     }, "loan_broker", SEED)

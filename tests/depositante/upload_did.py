@@ -1,6 +1,6 @@
 from tests.utils.did import read_document, run
 
-DID_FILE = "tests/depositante/did-depositante.test.json"
+DID_FILE = "tests/data/depositante/did-depositante.test.json"
 
 
 def main():

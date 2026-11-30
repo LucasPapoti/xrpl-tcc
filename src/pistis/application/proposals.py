@@ -42,8 +42,8 @@ def create_proposal(ctx, role, values):
             raise ValueError
     except (InvalidOperation, ValueError):
         raise ValueError("Juros inválidos: informe uma porcentagem com até três casas decimais.") from None
-    other = "borrower" if role == "loan_broker" else "loan_broker"
-    account_field = "borrower_address" if other == "borrower" else "broker_address"
+    other = "tomador" if role == "loan_broker" else "loan_broker"
+    account_field = "tomador_address" if other == "tomador" else "broker_address"
     counterparty = values.get(account_field) or ctx.address(other)
     if counterparty != ctx.address(other):
         raise ValueError("A contraparte deve corresponder à conta configurada no .env.")
@@ -82,7 +82,7 @@ def change_status(ctx, record, **values):
 def accept_proposal(ctx, role, values):
     record = selected_record(ctx, values)
     tx = record["transaction"]
-    other = "loan_broker" if role == "borrower" else "borrower"
+    other = "loan_broker" if role == "tomador" else "tomador"
     if tx.get("TransactionType") != "LoanSet" or tx.get("Counterparty") != ctx.address(role) or tx.get("Account") != ctx.address(other):
         raise ValueError("Somente a contraparte indicada pode aceitar esta proposta.")
     result = ctx.ledger.submit(ctx.ledger.sign_counterparty(tx, ctx.wallet(role), settings.COUNTERPARTY_PREFIX))

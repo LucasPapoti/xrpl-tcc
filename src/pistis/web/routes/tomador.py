@@ -3,9 +3,9 @@ from .forms import credential_steps, field, id_field, origination_step, step
 PAGE = {
     "title": "Tomador",
     "description": "Solicite credenciais, origine empréstimos e acompanhe o pagamento.",
-    "template": "borrower/index.html", "account": "Tomador",
+    "template": "tomador/index.html", "account": "Tomador",
     "steps": [
-        *credential_steps(), origination_step("borrower"),
+        *credential_steps(), origination_step("tomador"),
         step("Pagamento", "Selecione o empréstimo e informe o valor do pagamento.", [
             id_field("loan_id", "LoanID"), field("amount", "Valor do pagamento (XRP)", "100"),
         ], ("pay_loan", "Pagar empréstimo")),

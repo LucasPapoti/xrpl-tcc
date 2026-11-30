@@ -5,19 +5,19 @@ from src.pistis.application import credentials, proposals
 
 
 def accept_credential(ctx, values):
-    return credentials.accept_credential(ctx, "borrower", values)
+    return credentials.accept_credential(ctx, "tomador", values)
 
 
 def request_credential(ctx, values):
-    return credentials.request_credential(ctx, "borrower", values)
+    return credentials.request_credential(ctx, "tomador", values)
 
 
 def pending_credentials(ctx, values):
-    return credentials.list_credentials(ctx, "borrower", False)
+    return credentials.list_credentials(ctx, "tomador", False)
 
 
 def active_credentials(ctx, values):
-    return credentials.list_credentials(ctx, "borrower", True)
+    return credentials.list_credentials(ctx, "tomador", True)
 
 
 def consult_vault(ctx, values):
@@ -25,19 +25,19 @@ def consult_vault(ctx, values):
 
 
 def prepare_loan(ctx, values):
-    return proposals.create_proposal(ctx, "borrower", values)
+    return proposals.create_proposal(ctx, "tomador", values)
 
 
 def list_proposals(ctx, values):
-    return proposals.list_proposals(ctx, "borrower", values)
+    return proposals.list_proposals(ctx, "tomador", values)
 
 
 def sign_submit_loan(ctx, values):
-    return proposals.accept_proposal(ctx, "borrower", values)
+    return proposals.accept_proposal(ctx, "tomador", values)
 
 
 def discard_proposal(ctx, values):
-    return proposals.discard_proposal(ctx, "borrower", values)
+    return proposals.discard_proposal(ctx, "tomador", values)
 
 
 def consult_loan(ctx, values):
@@ -52,7 +52,7 @@ def consult_loan(ctx, values):
 
 
 def pay_loan(ctx, values):
-    return ctx.send("borrower", {
+    return ctx.send("tomador", {
         "TransactionType": "LoanPay", "LoanID": ctx.identifier(values, "loan_id"),
         "Amount": drops(values.get("amount") or "100"), "Flags": 0,
     })
@@ -60,7 +60,7 @@ def pay_loan(ctx, values):
 
 def delete_loan(ctx, values):
     loan_id = ctx.identifier(values, "loan_id")
-    result = ctx.send("borrower", {"TransactionType": "LoanDelete", "LoanID": loan_id})
+    result = ctx.send("tomador", {"TransactionType": "LoanDelete", "LoanID": loan_id})
     if ctx.state.read().get("loan_id") == loan_id:
         ctx.state.remove("loan_id")
     return result

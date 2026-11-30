@@ -13,7 +13,7 @@ from textwrap import fill
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ["docker", "compose", "-f", str(ROOT / "docker" / "compose.yaml")]
 VENV_PYTHON = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-APP_ROLES = ("loan_broker", "depositor", "borrower", "credential_issuer")
+APP_ROLES = ("loan_broker", "depositante", "tomador", "emissor_de_credenciais")
 TEST_ROLES = ("loan_broker", "depositante", "tomador", "emissor_de_credenciais")
 
 def make_commands():
@@ -60,24 +60,24 @@ def runtime_files(root, environment):
         value = Path(environment.get(key) or default)
         return value if value.is_absolute() else root / value
 
-    app_state = path("STATE_FILE_PATH", "src/pistis/application/state.json")
-    test_state = path("STATE_TEST_FILE_PATH", "tests/state.json")
+    app_state = path("STATE_FILE_PATH", "data/state.json")
+    test_state = path("STATE_TEST_FILE_PATH", "tests/data/state.json")
     protected = {
         (root / name).resolve() for name in (".env", ".env.example", "requirements.txt", "Makefile")
     }
     for key, default in (
-        ("LOAN_BROKER_RULES_PATH", "src/pistis/application/loan_broker/rules.json"),
-        ("LOAN_BROKER_TEST_RULES_PATH", "tests/loan_broker/rules.json"),
+        ("LOAN_BROKER_RULES_PATH", "data/rules.json"),
+        ("LOAN_BROKER_TEST_RULES_PATH", "tests/data/rules.json"),
     ):
         protected.update((path(key, default).resolve(), (root / default).resolve()))
     candidates = [app_state, test_state, app_state.parent / "pending_loan_set.json",
-                  app_state.parent / "proposals.jsonl", root / "tests/pending_loan_set.json",
-                  root / "src/pistis/application/credential_issuer/pending.jsonl",
+                  app_state.parent / "proposals.jsonl", test_state.parent / "proposals.jsonl", root / "tests/data/pending_loan_set.json",
+                  root / "data/emissor_de_credenciais/pending.jsonl",
                   root / "src/pistis/web/logfile.jsonl"]
-    candidates.append(root / "tests/emissor_de_credenciais/pending.jsonl")
-    for parent, roles in ((root / "src/pistis/application", APP_ROLES), (root / "tests", TEST_ROLES)):
+    candidates.append(root / "tests/data/emissor_de_credenciais/pending.jsonl")
+    for parent, roles in ((root / "data", APP_ROLES), (root / "tests/data", TEST_ROLES)):
         for role in roles:
-            kinds = ("uploads", "downloads", "docs") if role in ("credential_issuer", "emissor_de_credenciais") else ("uploads", "downloads")
+            kinds = ("upload", "download")
             for kind in kinds:
                 directory = parent / role / kind
                 if (directory.is_symlink() or directory.is_junction()
@@ -86,8 +86,8 @@ def runtime_files(root, environment):
                 candidates.extend(directory.glob("*.json"))
     candidates.extend((root / "ipfs/logs").glob("*.jsonl"))
     candidates.extend((root / "ipfs/downloads").glob("*.json"))
-    candidates.extend(root / "src/pistis/application" / role / "logfile.jsonl" for role in APP_ROLES)
-    candidates.extend(root / "tests" / role / "logfile.jsonl" for role in TEST_ROLES)
+    candidates.extend(root / "data" / role / "logfile.jsonl" for role in APP_ROLES)
+    candidates.extend(root / "tests/data" / role / "logfile.jsonl" for role in TEST_ROLES)
     files = set()
     for candidate in candidates:
         resolved = candidate.resolve()

@@ -8,11 +8,16 @@ sequenceDiagram
     participant XRPL as XRP Ledger local
 
     Note over T,XRPL: Vault com BorrowerDomainID, cobertura e liquidez disponíveis
-    Note over T,IPFS: Identidade configurada 
+    Note over T,IPFS: Identidade configurada conforme a configuração de identidade
+    T->>APP: Consultar Vault — informar VaultID
+    APP->>XRPL: Consultar Vault e domínios associados
+    XRPL-->>APP: DomainID, BorrowerDomainID e pares aceitos
+    APP-->>T: Regras de credenciamento do Vault
+
     T->>APP: Solicitar Credencial (Emissor, tipo, VP com VCs de evidência mockadas)
     APP->>APP: Salvar pedido local e anexo VP privado para o Emissor
     E->>APP: Verificar Pedidos — consultar e baixar VP localmente
-    APP-->>E: Exibir VP e salvar cópia em credential_issuer/docs
+    APP-->>E: Exibir VP e salvar cópia em data/emissor_de_credenciais/download
     Note over E,APP: Verificação criptográfica da VP e análise de crédito fora do escopo
     E->>APP: Emitir credencial para o pedido selecionado
     APP->>XRPL: Consultar DID do Emissor e do Tomador
@@ -34,10 +39,10 @@ sequenceDiagram
     XRPL-->>APP: URI do envelope cifrado
     APP->>IPFS: Recuperar envelope cifrado
     IPFS-->>APP: VC de resultado cifrada
-    APP-->>T: Salvar em borrower/downloads 
+    APP-->>T: Salvar em data/tomador/download 
 
     LB->>APP: Originação — criar proposta de <VALOR> XRP
-    Note over LB,APP: <N> parcelas, intervalo de <DD:MM:SS> e <Juros(%)>
+    Note over LB,APP: <N> parcelas, intervalo de <DD:HH:MM> e <Juros(%)>
     APP->>APP: Preparar LoanSet e assinar pela conta do Loan Broker
     Note over APP: Transação parcialmente assinada em proposals.jsonl, fora do ledger
     APP-->>LB: Proposta preparada
@@ -52,13 +57,18 @@ sequenceDiagram
     APP->>XRPL: Consultar Loan
     XRPL-->>APP: Estado e campos de credenciamento
 
-    T->>APP: Pagamento — pagar <VALOR> XRP
-    Note over T,XRPL: Pagamento e encerramento não revalidam o credenciamento do Tomador
-    APP->>XRPL: LoanPay (LoanID, <VALOR> XRP)
-    XRPL-->>APP: Pagamento confirmado
-    T->>APP: Consultar Empréstimo — conferir quitação
-    APP->>XRPL: Consultar Loan
-    XRPL-->>APP: Empréstimo quitado
+    loop Para cada parcela, até a quitação
+        T->>APP: Pagamento — informar valor da parcela em XRP
+        APP->>XRPL: LoanPay (LoanID, valor da parcela)
+        XRPL-->>APP: Pagamento confirmado
+        T->>APP: Consultar Empréstimo
+        APP->>XRPL: Consultar Loan
+        XRPL-->>APP: Parcelas restantes e saldo atualizados
+        APP-->>T: Exibir situação do empréstimo
+    end
+    
+    Note over APP,XRPL: Conferir ausência de parcelas e saldo pendentes
+
     T->>APP: Encerramento — excluir Loan quitado
     APP->>XRPL: LoanDelete (LoanID)
     XRPL-->>APP: Objeto Loan excluído

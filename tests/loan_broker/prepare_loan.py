@@ -5,7 +5,7 @@ from tests.utils.common import PENDING_LOAN_FILE, address, load_state, sign_tran
 SEED = None
 LOAN_BROKER_ID = None
 VAULT_ID = None
-BORROWER_ADDRESS = None
+TOMADOR_ADDRESS = None
 PRINCIPAL_DROPS = "100000000"
 PAYMENT_TOTAL = 1
 PAYMENT_INTERVAL = 86400
@@ -18,7 +18,7 @@ def main():
         "TransactionType": "LoanSet",
         "LoanBrokerID": LOAN_BROKER_ID or state["loan_broker_id"],
         "VaultID": VAULT_ID or state["vault_id"],
-        "Counterparty": BORROWER_ADDRESS or address("tomador"),
+        "Counterparty": TOMADOR_ADDRESS or address("tomador"),
         "PrincipalRequested": PRINCIPAL_DROPS,
         "PaymentTotal": PAYMENT_TOTAL,
         "PaymentInterval": PAYMENT_INTERVAL,

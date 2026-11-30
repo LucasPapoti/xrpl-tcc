@@ -19,18 +19,18 @@ from src.pistis.infrastructure.audit import (
 )
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
-TEST_LOG_ROOT = PROJECT_DIR / "tests"
+TEST_LOG_ROOT = PROJECT_DIR / "tests" / "data"
 load_dotenv(PROJECT_DIR / ".env")
 JSON_RPC_URL = os.getenv("PISTIS_JSON_RPC_URL", "http://127.0.0.1:5005")
-STATE_FILE = Path(os.getenv("STATE_TEST_FILE_PATH") or "tests/state.json")
+STATE_FILE = Path(os.getenv("STATE_TEST_FILE_PATH") or "tests/data/state.json")
 if not STATE_FILE.is_absolute():
     STATE_FILE = PROJECT_DIR / STATE_FILE
-PENDING_LOAN_FILE = PROJECT_DIR / "tests" / "pending_loan_set.json"
+PENDING_LOAN_FILE = STATE_FILE.parent / "pending_loan_set.json"
 ROLE_SEEDS = {
     "loan_broker": "LOAN_BROKER_SEED",
-    "tomador": "BORROWER_SEED",
-    "depositante": "DEPOSITOR_SEED",
-    "emissor_de_credenciais": "ISSUER_SEED",
+    "tomador": "TOMADOR_SEED",
+    "depositante": "DEPOSITANTE_SEED",
+    "emissor_de_credenciais": "EMISSOR_DE_CREDENCIAIS_SEED",
     "genesis": "GENESIS_SEED",
 }
 

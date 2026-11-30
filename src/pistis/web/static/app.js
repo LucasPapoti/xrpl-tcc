@@ -1,3 +1,25 @@
+(() => {
+  const sidebar = document.getElementById('navigation-sidebar');
+  const toggle = document.getElementById('navigation-toggle');
+  const key = 'pistis-navigation-collapsed';
+  let collapsed = false;
+  try { collapsed = localStorage.getItem(key) === 'true'; } catch (_) { /* Optional persistence. */ }
+  function applyNavigation() {
+    sidebar.hidden = collapsed;
+    document.documentElement.dataset.navigationCollapsed = String(collapsed);
+    toggle.setAttribute('aria-expanded', String(!collapsed));
+    const label = collapsed ? 'Expandir menu de navegação' : 'Recolher menu de navegação';
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+  }
+  toggle.addEventListener('click', () => {
+    collapsed = !collapsed;
+    try { localStorage.setItem(key, String(collapsed)); } catch (_) { /* Optional persistence. */ }
+    applyNavigation();
+  });
+  applyNavigation();
+})();
+
 document.querySelectorAll('[role="tab"]').forEach(tab => {
   tab.addEventListener('click', () => activate(tab));
   tab.addEventListener('keydown', event => {
@@ -54,12 +76,22 @@ function element(tag, text, className) {
   return item;
 }
 function showDialog(title, text = '') {
+  dialog.classList.remove('expanded-logs');
   document.getElementById('dialog-title').textContent = title;
   message.textContent = text;
   resultView.textContent = '';
   dialogContent.replaceChildren();
   if (!dialog.open) dialog.showModal();
 }
+document.querySelectorAll('[data-expand-logs]').forEach(button => {
+  button.addEventListener('click', () => {
+    if (busy) return;
+    const logs = button.closest('form').querySelector('[data-log-content]');
+    showDialog('Logs completos');
+    dialog.classList.add('expanded-logs');
+    resultView.textContent = logs.textContent;
+  });
+});
 function openDidOperation(operation) {
   if (busy) return;
   const source = document.querySelector(`template[data-did-operation="${operation}"]`);
@@ -68,6 +100,13 @@ function openDidOperation(operation) {
   dialogContent.append(source.content.cloneNode(true));
   const form = dialogContent.querySelector('form[data-did-modal]');
   form.addEventListener('submit', submitOperation);
+  form.querySelector('[data-issuer-suggestions]')?.addEventListener('change', event => {
+    if (!event.target.value) return;
+    const input = form.elements.namedItem('issuer');
+    input.value = event.target.value;
+    delete input.dataset.automatic;
+    input.focus();
+  });
   fillForms();
   form.querySelector('input, select, textarea')?.focus();
 }
@@ -95,7 +134,7 @@ function fillCredentialRequest(form, policy) {
     select.value = selected;
   }
   const issuer = form.elements.namedItem('issuer');
-  options(issuer, policy.map(pair => pair.issuer), context.accounts['credential-issuer'], 'Nenhum emissor configurado');
+  options(issuer, policy.map(pair => pair.issuer), context.accounts['emissor-de-credenciais'], 'Nenhum emissor configurado');
   options(form.elements.namedItem('credential_type'),
     policy.filter(pair => pair.issuer === issuer.value).map(pair => pair.credential_type),
     '', 'Nenhum tipo disponível');
@@ -108,7 +147,7 @@ function fillForms(forceSubject = null) {
       fillCredentialRequest(form, context.policies[role] || []);
       return;
     }
-    const issuer = form.elements.namedItem('issuer')?.value || context.accounts['credential-issuer'];
+    const issuer = form.elements.namedItem('issuer')?.value || context.accounts['emissor-de-credenciais'];
     const policy = context.policies[role] || [];
     const kind = policy.find(pair => pair.issuer === issuer)?.credential_type || '';
     form.querySelectorAll('[data-source]').forEach(input => {
@@ -116,8 +155,8 @@ function fillForms(forceSubject = null) {
       let value;
       if (source.startsWith('state.')) value = context.state[source.slice(6)];
       else if (source === 'did_uri') value = context.did_uris?.[pageRole];
-      else if (source === 'issuer') value = context.accounts['credential-issuer'];
-      else if (source === 'borrower_address') value = context.accounts.borrower;
+      else if (source === 'issuer') value = context.accounts['emissor-de-credenciais'];
+      else if (source === 'tomador_address') value = context.accounts.tomador;
       else if (source === 'broker_address') value = context.accounts['loan-broker'];
       else if (source === 'subject_address') value = context.accounts[role];
       else if (source === 'credential_type') value = kind;
@@ -134,6 +173,21 @@ function fillForms(forceSubject = null) {
         const option = element('option'); option.value = value; return option;
       }));
     });
+    const suggestions = form.querySelector('[data-issuer-suggestions]');
+    if (suggestions) {
+      const suggestedPolicy = pageRole === 'loan-broker'
+        ? [...(context.policies.depositante || []), ...(context.policies.tomador || [])] : policy;
+      const issuers = [...new Set(suggestedPolicy.map(pair => pair.issuer))];
+      const placeholder = element('option', issuers.length ? 'Selecionar emissor sugerido…' : 'Nenhum emissor configurado');
+      placeholder.value = '';
+      suggestions.replaceChildren(placeholder, ...issuers.map(address => {
+        const option = element('option', address);
+        option.value = address;
+        return option;
+      }));
+      suggestions.value = issuers.includes(form.elements.namedItem('issuer').value)
+        ? form.elements.namedItem('issuer').value : '';
+    }
   });
   const editor = document.querySelector('[data-policy-editor]');
   if (editor && !editor.dataset.loaded) renderPolicyEditor(editor);
@@ -146,13 +200,14 @@ async function refreshContext() {
 async function loadContext() {
   const warning = document.getElementById('context-warning');
   try {
-    const response = await fetch(prefix + '/context', {cache: 'no-store'});
+    const response = await fetch(prefix + '/context' + (pageRole ? '?role=' + encodeURIComponent(pageRole) : ''), {cache: 'no-store'});
     const data = await response.json();
     if (!response.ok) throw new Error(data.error || 'Não foi possível atualizar o contexto.');
     context = data;
     fillForms();
     if (pageRole) {
       document.getElementById('account-address').textContent = data.accounts[pageRole] || 'Conta não configurada';
+      renderAccountIdentity(data.account_identity);
       document.querySelectorAll('[data-context]').forEach(item => {
         item.textContent = data.state[item.dataset.context] || 'Não registrado';
       });
@@ -162,6 +217,27 @@ async function loadContext() {
   } catch (error) {
     if (warning) warning.textContent = error.message;
     return false;
+  }
+}
+function renderAccountIdentity(info) {
+  const details = document.getElementById('account-identity');
+  details.replaceChildren();
+  if (!info) return;
+  function entry(label, value) {
+    details.append(element('dt', label), element('dd', value || 'Não publicado'));
+  }
+  entry('DID no ledger', info.did_status === 'Registrado' ? info.did : info.did_status);
+  entry('URI do documento DID · IPFS', info.did_uri);
+  if (pageRole === 'emissor-de-credenciais') entry('URI da metodologia · IPFS', info.methodology_uri);
+  if (['depositante', 'tomador'].includes(pageRole)) {
+    details.append(element('dt', 'VCs de resultado · IPFS'));
+    if (!info.vc_uris.length) details.append(element('dd', info.credentials_status || 'Não foi possível consultar as VCs no ledger.'));
+    for (const vc of info.vc_uris) {
+      const item = element('dd');
+      item.append(element('div', 'Emissor: ' + vc.issuer), element('div', 'Tipo: ' + vc.credential_type),
+        element('div', vc.expired ? 'Expirada' : vc.accepted ? 'Aceita' : 'Pendente de aceite'), element('div', vc.uri));
+      details.append(item);
+    }
   }
 }
 function addIssuer(section, rule = {address: '', credentialTypes: []}) {
@@ -178,9 +254,9 @@ function addIssuer(section, rule = {address: '', credentialTypes: []}) {
 }
 function renderPolicyEditor(editor) {
   editor.replaceChildren(); editor.dataset.loaded = '1';
-  ['depositor', 'borrower'].forEach(role => {
+  ['depositante', 'tomador'].forEach(role => {
     const section = element('section', null, 'policy-group'); section.dataset.policyRole = role;
-    section.append(element('h4', role === 'depositor' ? 'Depositantes' : 'Tomadores'), element('div', null, 'issuer-rows'));
+    section.append(element('h4', role === 'depositante' ? 'Depositantes' : 'Tomadores'), element('div', null, 'issuer-rows'));
     (context.rules[role]?.issuers || []).forEach(rule => addIssuer(section, rule));
     const add = element('button', 'Adicionar emissor', 'button'); add.type = 'button';
     add.addEventListener('click', () => addIssuer(section));
@@ -226,7 +302,7 @@ function selectedRows(title, items, describe, buttons, multiple = false) {
   dialogContent.append(footer);
 }
 function requestDescription(r) {
-  return (r.subject_role === 'borrower' ? 'Tomador' : 'Depositante') + '\nSolicitante: ' + r.subject
+  return (r.subject_role === 'tomador' ? 'Tomador' : 'Depositante') + '\nSolicitante: ' + r.subject
     + '\nEmissor: ' + r.issuer + '\nTipo: ' + r.credential_type + '\nPedido: ' + r.id;
 }
 function downloadDocument(item) {
@@ -246,7 +322,7 @@ function showRequests(form, requests) {
     button.addEventListener('click', async () => {
       preview.replaceChildren(element('p', 'Carregando VP…'));
       try {
-        const response = await fetch(prefix + '/credential-issuer/consult_request', {
+        const response = await fetch(prefix + '/emissor-de-credenciais/consult_request', {
           method: 'POST', headers: {'Content-Type': 'application/json', 'X-Pistis-Request': '1'},
           body: JSON.stringify({request_id: request.id}),
         });
@@ -266,7 +342,7 @@ function showRequests(form, requests) {
 function useRequest(request) {
   const form = document.querySelector('[name="request_id"]').form;
   const values = {request_id: request.id, request_subject: request.subject,
-    request_role: request.subject_role === 'borrower' ? 'Tomador' : 'Depositante', request_type: request.credential_type};
+    request_role: request.subject_role === 'tomador' ? 'Tomador' : 'Depositante', request_type: request.credential_type};
   Object.entries(values).forEach(([key, value]) => { form.elements.namedItem(key).value = value; });
   const panel = form.closest('[role="tabpanel"]');
   activate(document.getElementById(panel.getAttribute('aria-labelledby')));
@@ -279,7 +355,7 @@ function showProposals(form, data) {
   [
     ['Aceitar proposta selecionada', p => {
       if (p.direction !== 'incoming') { message.textContent = 'A contraparte deve aceitar esta proposta enviada.'; return; }
-      perform(form, pageRole === 'borrower' ? 'sign_submit_loan' : 'accept_proposal',
+      perform(form, pageRole === 'tomador' ? 'sign_submit_loan' : 'accept_proposal',
         {proposal_id: p.id, proposal_fingerprint: p.fingerprint});
     }],
     ['Descartar proposta enviada', p => {
@@ -330,7 +406,7 @@ function displayResult(form, operation, data) {
     showProposals(form, data);
   } else if (operation === 'consult_logs') {
     form.querySelector('[data-log-content]').textContent = data.entries.length
-      ? data.entries.map(entry => JSON.stringify(entry)).join('\n') : 'Nenhum registro nesta origem.';
+      ? data.entries.map(entry => JSON.stringify(entry, null, 2)).join('\n\n') : 'Nenhum registro nesta origem.';
     dialog.close();
   } else {
     message.textContent = operation.startsWith('consult_') || operation.endsWith('_credentials') ? 'Consulta concluída.' : 'Operação concluída.';
@@ -423,10 +499,10 @@ async function submitOperation(event) {
     if (!context) return;
     values.rules = JSON.stringify(editedRules());
   }
-  if (['create_depositor_domain', 'create_borrower_domain'].includes(operation)) {
+  if (['create_depositante_domain', 'create_tomador_domain'].includes(operation)) {
     if (!await refreshContext()) return;
-    const role = operation === 'create_depositor_domain' ? 'depositor' : 'borrower';
-    selectedRows('Regras do domínio de ' + (role === 'depositor' ? 'Depositantes' : 'Tomadores'),
+    const role = operation === 'create_depositante_domain' ? 'depositante' : 'tomador';
+    selectedRows('Regras do domínio de ' + (role === 'depositante' ? 'Depositantes' : 'Tomadores'),
       context.policies[role] || [], pair => 'Emissor: ' + pair.issuer + '\nTipo: ' + pair.credential_type,
       [['Criar domínio com as regras selecionadas', selected => perform(form, operation,
         {...values, selected_credentials: JSON.stringify(selected)}, true)]], true);

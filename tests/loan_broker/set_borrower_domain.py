@@ -2,7 +2,7 @@ from tests.utils.common import load_state, send, logged_operation
 
 SEED = None
 VAULT_ID = None
-BORROWER_DOMAIN_ID = None  # "0" * 64 removes the reference.
+TOMADOR_DOMAIN_ID = None  # "0" * 64 removes the reference.
 
 
 @logged_operation("loan_broker", "set_borrower_domain")
@@ -11,7 +11,7 @@ def main():
     send({
         "TransactionType": "VaultSet",
         "VaultID": VAULT_ID or state["vault_id"],
-        "BorrowerDomainID": BORROWER_DOMAIN_ID or state["borrower_domain_id"],
+        "BorrowerDomainID": TOMADOR_DOMAIN_ID or state["tomador_domain_id"],
     }, "loan_broker", SEED)
 
 

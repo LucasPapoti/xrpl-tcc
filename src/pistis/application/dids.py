@@ -70,14 +70,13 @@ def ipfs(ctx):
 
 
 def role_directory(ctx, role):
-    names = getattr(ctx, "role_directories", {})
-    return ctx.log_root / names.get(role, role)
+    return getattr(ctx, "data_root", settings.PROJECT_DIR / "data") / role
 
 
-def save_download(ctx, role, name, document, folder="downloads"):
+def save_download(ctx, role, name, document, folder="download"):
     if not re.fullmatch(r"[A-Za-z0-9_.-]+\.json", name):
         raise ValueError("Nome de download inválido.")
-    if folder not in ("downloads", "docs"):
+    if folder != "download":
         raise ValueError("Pasta de destino inválida.")
     path = role_directory(ctx, role) / folder / name
     directory = role_directory(ctx, role).resolve()
@@ -97,7 +96,7 @@ def upload_did(ctx, role, values):
     point = jwk_point(key["publicKeyJwk"])
     if bytes(CURVE.encode_point(point, compressed=True)).hex().upper() != ctx.wallet(role).public_key:
         raise ValueError("A chave de autenticação deve corresponder à conta XRPL deste papel.")
-    if role == "credential_issuer":
+    if role == "emissor_de_credenciais":
         verification_key(document, "assertionMethod")
         for service in document.get("service", []):
             if service.get("type") == "urn:pistis:service:methodology":
@@ -160,7 +159,7 @@ def download_did(ctx, role, values):
 
 
 def upload_methodology(ctx, role, values):
-    if role != "credential_issuer":
+    if role != "emissor_de_credenciais":
         raise ValueError("A metodologia é publicada pelo Emissor.")
     document = document_json(values.get("methodology_document", ""))
     public_document(document)
@@ -170,7 +169,7 @@ def upload_methodology(ctx, role, values):
 
 
 def consult_issuer(ctx, role, values):
-    account = values.get("issuer") or ctx.address("credential_issuer")
+    account = values.get("issuer") or ctx.address("emissor_de_credenciais")
     result = resolve(ctx, account)
     for service in result["document"].get("service", []):
         if service.get("type") == "urn:pistis:service:methodology":

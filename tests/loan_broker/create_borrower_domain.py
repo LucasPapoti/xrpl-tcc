@@ -14,7 +14,7 @@ def main():
             "Issuer": issuer, "CredentialType": text_hex(credential_type),
         }} for issuer, credential_type in pairs],
     }, "loan_broker", SEED)
-    save_state(borrower_domain_id=created_id(result, "PermissionedDomain"))
+    save_state(tomador_domain_id=created_id(result, "PermissionedDomain"))
 
 
 if __name__ == "__main__":

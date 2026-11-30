@@ -9,7 +9,7 @@ from src.pistis.infrastructure.storage.json_store import JsonStore
 
 
 def create_domain(ctx, values, role):
-    key = "depositor_domain_id" if role == "depositor" else "borrower_domain_id"
+    key = "depositante_domain_id" if role == "depositante" else "tomador_domain_id"
     if ctx.state.read().get(key):
         raise ValueError("Este domínio já está registrado no estado da aplicação.")
     selected = json.loads(values.get("selected_credentials") or "[]")
@@ -34,12 +34,12 @@ def create_domain(ctx, values, role):
     }, "PermissionedDomain", key)
 
 
-def create_depositor_domain(ctx, values):
-    return create_domain(ctx, values, "depositor")
+def create_depositante_domain(ctx, values):
+    return create_domain(ctx, values, "depositante")
 
 
-def create_borrower_domain(ctx, values):
-    return create_domain(ctx, values, "borrower")
+def create_tomador_domain(ctx, values):
+    return create_domain(ctx, values, "tomador")
 
 
 def create_private_vault(ctx, values):
@@ -48,8 +48,8 @@ def create_private_vault(ctx, values):
     return ctx.send("loan_broker", {
         "TransactionType": "VaultCreate", "Asset": {"currency": "XRP"},
         "Flags": 0x00010000,
-        "DomainID": ctx.identifier(values, "depositor_domain_id"),
-        "BorrowerDomainID": ctx.identifier(values, "borrower_domain_id"),
+        "DomainID": ctx.identifier(values, "depositante_domain_id"),
+        "BorrowerDomainID": ctx.identifier(values, "tomador_domain_id"),
         "AssetsMaximum": drops(values.get("assets_maximum") or "100000"),
         "WithdrawalPolicy": 1,
     }, "Vault", "vault_id")
@@ -104,18 +104,18 @@ def consult_rules(ctx, values):
 def save_rules(ctx, values):
     try:
         rules = json.loads(values["rules"])
-        for role in ("depositor", "borrower"):
+        for role in ("depositante", "tomador"):
             policy_pairs(rules, role)
     except (KeyError, TypeError, AttributeError):
-        raise ValueError("Use depositor e borrower, cada um com issuers, address e credentialTypes.") from None
+        raise ValueError("Use depositante e tomador, cada um com issuers, address e credentialTypes.") from None
     JsonStore(ctx.rules_file).write(rules)
     return {"result": "saved", "rules": rules}
 
 
-def set_borrower_domain(ctx, values):
+def set_tomador_domain(ctx, values):
     return ctx.send("loan_broker", {
         "TransactionType": "VaultSet", "VaultID": ctx.identifier(values, "vault_id"),
-        "BorrowerDomainID": ctx.identifier(values, "borrower_domain_id"),
+        "BorrowerDomainID": ctx.identifier(values, "tomador_domain_id"),
     })
 
 
@@ -161,8 +161,8 @@ def delete_vault(ctx, values):
 
 
 def delete_permissioned_domain(ctx, values):
-    role = values.get("subject_role") or "borrower"
-    if role not in ("borrower", "depositor"):
+    role = values.get("subject_role") or "tomador"
+    if role not in ("tomador", "depositante"):
         raise ValueError("Papel inválido.")
-    key = "borrower_domain_id" if role == "borrower" else "depositor_domain_id"
+    key = "tomador_domain_id" if role == "tomador" else "depositante_domain_id"
     return delete_object(ctx, values, "PermissionedDomainDelete", "DomainID", key)

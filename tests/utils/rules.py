@@ -6,10 +6,10 @@ from pathlib import Path
 
 from tests.utils.common import PROJECT_DIR
 
-RULES_FILE = Path(os.getenv("LOAN_BROKER_TEST_RULES_PATH") or "tests/loan_broker/rules.json")
+RULES_FILE = Path(os.getenv("LOAN_BROKER_TEST_RULES_PATH") or "tests/data/rules.json")
 if not RULES_FILE.is_absolute():
     RULES_FILE = PROJECT_DIR / RULES_FILE
-POLICY_NAMES = {"depositante": "depositor", "tomador": "borrower"}
+POLICY_NAMES = {"depositante": "depositante", "tomador": "tomador"}
 
 
 def credential_pairs(role):

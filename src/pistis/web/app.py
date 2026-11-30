@@ -8,7 +8,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from string import Template
 from threading import Lock
-from urllib.parse import urlsplit
+from urllib.parse import parse_qs, urlsplit
 
 from src.pistis.infrastructure.config import settings
 from src.pistis.infrastructure.ledger import LedgerError
@@ -26,9 +26,9 @@ PREFIX = "/poc-pistis"
 NAVIGATION = [
     ("", "Visão geral"),
     ("loan-broker", "Loan Broker"),
-    ("depositor", "Depositante"),
-    ("borrower", "Tomador"),
-    ("credential-issuer", "Emissor de Credenciais"),
+    ("depositante", "Depositante"),
+    ("tomador", "Tomador"),
+    ("emissor-de-credenciais", "Emissor de Credenciais"),
     ("documentation", "Documentação"),
 ]
 
@@ -48,7 +48,8 @@ def render_fields(fields, index, widget=""):
         if hint:
             attrs += f' aria-describedby="{field_id}-hint"'
         request_select = widget == "credential-request" and spec["name"] in ("issuer", "credential_type")
-        if spec["name"] in ("issuer", "credential_type") and not request_select:
+        issuer_picker = widget == "issuer-picker" and spec["name"] == "issuer"
+        if spec["name"] in ("issuer", "credential_type") and not request_select and not issuer_picker:
             attrs += f' list="{field_id}-options"'
         if spec["readonly"]:
             attrs += " readonly"
@@ -67,7 +68,11 @@ def render_fields(fields, index, widget=""):
             if spec.get("placeholder"):
                 attrs += f' placeholder="{escape(spec["placeholder"], quote=True)}"'
             control = f'<input type="{input_type}" {attrs} value="{escape(value, quote=True)}" autocomplete="off">'
-        if spec["name"] in ("issuer", "credential_type") and not request_select:
+        if issuer_picker:
+            control = ('<select data-issuer-suggestions aria-label="Selecionar emissor sugerido">'
+                       '<option value="">Selecionar emissor sugerido…</option></select>' + control
+                       + '<small class="field-hint">Selecione uma sugestão acima ou digite o endereço no campo.</small>')
+        if spec["name"] in ("issuer", "credential_type") and not request_select and not issuer_picker:
             control += f'<datalist id="{field_id}-options"></datalist>'
         hint_html = f'<small class="field-hint" id="{field_id}-hint">{escape(hint)}</small>' if hint else ''
         inputs.append(f'<label for="{field_id}">{escape(label)}{hint_html}{control}</label>')
@@ -86,7 +91,8 @@ def render_page(slug):
         for index, (title, filename) in enumerate(DIAGRAMS, 1):
             source = (DIAGRAMS_DIR / filename).read_text(encoding="utf-8")
             diagrams.append(
-                f'<section class="panel flow-part" aria-labelledby="flow-part-{index}">'
+                f'<section class="panel flow-part" aria-labelledby="flow-part-{index}" '
+                'tabindex="0" aria-haspopup="dialog" aria-controls="flow-dialog" title="Abrir diagrama da etapa">'
                 f'<span class="eyebrow">ETAPA / 0{index}</span>'
                 f'<h2 id="flow-part-{index}">{escape(title)}</h2>'
                 '<div class="flow-tools" aria-label="Zoom do diagrama">'
@@ -139,10 +145,13 @@ def render_page(slug):
                 + ''.join(inputs) + '</div><div class="form-footer">'
                 + ''.join(f'<button type="{button_type}" class="button primary" {action_attribute}="{escape(name, quote=True)}">{escape(label)}</button>'
                           for name, label in operation["buttons"])
+                + ('<button type="button" class="button" data-expand-logs>Expandir logs</button>'
+                   if widget == "logs" else '')
                 + '</div></form></section>'
             )
             for name, spec in operation.get("dialogs", {}).items():
-                modal_fields = ''.join(render_fields(spec["fields"], "did-" + name))
+                modal_fields = ''.join(render_fields(spec["fields"], "did-" + name,
+                                                     "issuer-picker" if name == "consult_issuer" else ""))
                 forms.append(
                     f'<template data-did-operation="{escape(name, quote=True)}" '
                     f'data-did-title="{escape(spec["title"], quote=True)}" '
@@ -200,7 +209,8 @@ class PistisHandler(BaseHTTPRequestHandler):
                 self.json_response({"error": "Uma operação está em andamento. Aguarde sua conclusão."}, 409)
                 return
             try:
-                self.json_response(api.public_context())
+                role = parse_qs(urlsplit(self.path).query).get("role", [None])[0]
+                self.json_response(api.public_context(role=role))
             except (ValueError, OSError, KeyError):
                 self.json_response({"error": "Confira os arquivos locais de configuração e estado."}, 400)
             finally:

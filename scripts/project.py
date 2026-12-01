@@ -73,7 +73,7 @@ def runtime_files(root, environment):
     candidates = [app_state, test_state, app_state.parent / "pending_loan_set.json",
                   app_state.parent / "proposals.jsonl", test_state.parent / "proposals.jsonl", root / "tests/data/pending_loan_set.json",
                   root / "data/emissor_de_credenciais/pending.jsonl",
-                  root / "src/pistis/web/logfile.jsonl"]
+                  root / "data/http-logfile.jsonl"]
     candidates.append(root / "tests/data/emissor_de_credenciais/pending.jsonl")
     for parent, roles in ((root / "data", APP_ROLES), (root / "tests/data", TEST_ROLES)):
         for role in roles:
@@ -159,7 +159,7 @@ def main():
     commands = make_commands()
     parser = argparse.ArgumentParser(description="Comandos do ambiente Pistis.")
     parser.add_argument("command", choices=commands, default="help", nargs="?")
-    parser.add_argument("--port", type=int, help="Sobrescreve GUI_PORT somente em run.")
+    parser.add_argument("--port", type=int, help="Sobrescreve PISTIS_API_PORT somente em run.")
     args = parser.parse_args()
     if args.port is not None and args.command != "run":
         parser.error("--port é utilizado somente pelo comando run.")

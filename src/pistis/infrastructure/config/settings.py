@@ -53,16 +53,20 @@ RULES_FILE = project_path(
 )
 PENDING_LOAN_FILE = STATE_FILE.parent / "pending_loan_set.json"
 JSON_RPC_URL = os.getenv("PISTIS_JSON_RPC_URL") or os.getenv("JSON_RPC_URL", "http://127.0.0.1:5005")
-GUI_PORT = int(os.getenv("GUI_PORT") or "8080")
+# GUI_PORT is the former name of PISTIS_API_PORT, kept for existing .env files.
+API_PORT = int(os.getenv("PISTIS_API_PORT") or os.getenv("GUI_PORT") or "8080")
 COUNTERPARTY_PREFIX = os.getenv("PISTIS_COUNTERPARTY_PREFIX") or "53545800"
 IPFS_API = os.getenv("IPFS_API") or "http://127.0.0.1:5001"
 DID_NETWORK_ID = os.getenv("PISTIS_DID_NETWORK_ID") or "777"
 CHALLENGE_TTL = int(os.getenv("PISTIS_CHALLENGE_TTL") or "300")
 VERIFICATION_MAX_AGE = int(os.getenv("PISTIS_VERIFICATION_MAX_AGE") or "3600")
 
-# Web server: bind address and Host headers accepted besides 127.0.0.1/localhost on the port.
+# HTTP API: bind address and Host headers accepted besides 127.0.0.1/localhost on the port.
 BIND_HOST = os.getenv("PISTIS_BIND") or ("0.0.0.0" if ROLE else "127.0.0.1")
 ALLOWED_HOSTS = host_list("PISTIS_ALLOWED_HOSTS")
+# Browser API: origins of the pistis-frontend deployments and the bearer token of this service.
+CORS_ORIGINS = [origin.rstrip("/") for origin in host_list("PISTIS_CORS_ORIGINS")]
+API_TOKEN = os.getenv("PISTIS_API_TOKEN") or ""
 # Peer API between role services: separate port, never published outside the Docker network.
 PEER_PORT = int(os.getenv("PISTIS_PEER_PORT") or "8090")
 PEER_TOKEN = os.getenv("PISTIS_PEER_TOKEN") or ""

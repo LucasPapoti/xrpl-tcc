@@ -35,7 +35,7 @@ todo.txt
 # Logs locais por papel
 /tests/data/*/logfile.jsonl
 /data/*/logfile.jsonl
-/src/pistis/web/logfile.jsonl
+/data/http-logfile.jsonl
 
 
 # Arquivos de documentação locais

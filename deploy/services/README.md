@@ -1,9 +1,11 @@
 # Serviços Pistis por papel
 
 Um container por papel, a mesma imagem para os quatro. Cada serviço guarda só a própria chave, fala
-com o próprio nó da rede PoC e conversa com os outros papéis por HTTP.
+com o próprio nó da rede PoC e conversa com os outros papéis por HTTP. A interface fica no repositório
+[pistis-frontend](https://github.com/brunolima2696/pistis-frontend) e chama a API de cada papel pelo
+navegador.
 
-| Serviço | `PISTIS_ROLE` | Nó (`PISTIS_JSON_RPC_URL`) | Interface no host | Recebe dos peers |
+| Serviço | `PISTIS_ROLE` | Nó (`PISTIS_JSON_RPC_URL`) | API no host | Recebe dos peers |
 |---|---|---|---|---|
 | `loan-broker` | `loan_broker` | `val-2:5005` | `127.0.0.1:8081` | estado público, desafios, VPs, propostas |
 | `depositante` | `depositante` | `obs:5005` (observador) | `127.0.0.1:8082` | — |
@@ -32,26 +34,64 @@ contas; um aviso de aceite só vale se o ledger confirmar o `LoanSet` validado c
 
 Sem `PISTIS_ROLE`, nada muda: um processo com todas as chaves e as trocas por arquivo.
 
-## Implantar
+## API do navegador
+
+| Papel | URL pública |
+|---|---|
+| Loan Broker | `https://loan-broker.76-13-164-141.sslip.io/poc-pistis/api/` |
+| Depositante | `https://depositante.76-13-164-141.sslip.io/poc-pistis/api/` |
+| Tomador | `https://tomador.76-13-164-141.sslip.io/poc-pistis/api/` |
+| Emissor de Credenciais | `https://emissor-de-credenciais.76-13-164-141.sslip.io/poc-pistis/api/` |
+
+- `GET context?role=<papel>` e `POST <papel>/<operação>` (corpo JSON com valores em texto).
+- Toda chamada leva `Authorization: Bearer <PISTIS_API_TOKEN do papel>`; sem ele a resposta é 401.
+- O navegador só é atendido a partir das origens de `PISTIS_CORS_ORIGINS`; chamadas sem `Origin` (curl) passam.
+- `GET /poc-pistis/health` responde sem token, para monitoramento.
+
+O `sslip.io` resolve `<nome>.76-13-164-141.sslip.io` para `76.13.164.141`. Quando um papel mudar de
+máquina, só o nome muda.
+
+## Como a vps se atualiza
+
+```
+push no main ─▶ CI (.github/workflows/services-image.yml): testes + imagem no GHCR
+                    ghcr.io/brunolima2696/pistis-services:main
+vps, a cada 2 min ─▶ pistis-deploy.timer: git pull --ff-only + docker compose pull + up -d
+```
+
+O CI não tem acesso à vps: é a vps que busca a imagem. Nenhum segredo vai para o GitHub.
+
+## Instalar na vps (uma vez)
 
 ```bash
-# 1. Na raiz do projeto: segredos por papel em env/<papel>.env (600, fora do git; não imprime valores)
+# 1. No seu computador, na raiz do projeto: segredos por papel em env/<papel>.env
+#    (600, fora do git; mantém os tokens existentes e não imprime valores)
 python deploy/services/split-env.py
 
 # 2. Financiar as contas (a conta gênese fica no seu computador, não em um serviço)
 PYTHONPATH=. python deploy/services/fund-accounts.py --amount 1000   # via túnel 127.0.0.1:5005
 
-# 3. Copiar para a vps e subir
-rsync -a --exclude .env --exclude 'deploy/services/env/' --exclude '.venv' --exclude '__pycache__' \
-      --exclude 'tests/scenarios' --exclude evidence --exclude .git ./ vps:~/pistis-services/
-ssh vps 'mkdir -p -m 700 ~/pistis-services/deploy/services/env'
-scp -p deploy/services/env/*.env vps:~/pistis-services/deploy/services/env/
-ssh vps 'cd ~/pistis-services/deploy/services && docker compose up -d --build'
+# 3. Clone na vps e segredos
+ssh vps 'git clone https://github.com/brunolima2696/xrpl-tcc.git ~/xrpl-tcc && mkdir -p -m 700 ~/xrpl-tcc/deploy/services/env'
+scp -p deploy/services/env/{loan_broker,depositante,tomador,emissor_de_credenciais}.env vps:~/xrpl-tcc/deploy/services/env/
+ssh vps 'printf "PISTIS_CORS_ORIGINS=https://<site>.netlify.app\n" > ~/xrpl-tcc/deploy/services/.env'
+
+# 4. Na vps: nginx, certificado e deploy automático (pede a senha do sudo)
+cd ~/xrpl-tcc/deploy/services
+sudo cp nginx/pistis-limits.conf /etc/nginx/conf.d/
+sudo cp nginx/pistis-api.conf /etc/nginx/sites-available/pistis-api
+sudo ln -s /etc/nginx/sites-available/pistis-api /etc/nginx/sites-enabled/
+sudo nginx -t && sudo systemctl reload nginx
+sudo certbot --nginx --redirect $(for r in loan-broker depositante tomador emissor-de-credenciais; do printf -- "-d %s.76-13-164-141.sslip.io " $r; done)
+sudo cp autodeploy/pistis-deploy.service autodeploy/pistis-deploy.timer /etc/systemd/system/
+sudo systemctl daemon-reload && sudo systemctl enable --now pistis-deploy.timer
 ```
 
-Para usar a interface de um papel: `ssh -N -L 8081:127.0.0.1:8081 vps` e abrir
-<http://127.0.0.1:8081/poc-pistis/>. Cada serviço mostra só a página do próprio papel; o Host aceito
-vem de `PISTIS_ALLOWED_HOSTS`.
+Acompanhar: `journalctl -u pistis-deploy -f`. Forçar agora: `sudo systemctl start pistis-deploy`.
+Fixar uma versão: `PISTIS_IMAGE_TAG=sha-<commit>` no `.env` de `deploy/services`.
+
+Para entregar o token de um papel a quem usa o front, leia-o na vps sem imprimir os outros valores:
+`grep ^PISTIS_API_TOKEN= ~/xrpl-tcc/deploy/services/env/tomador.env`.
 
 O estado de cada papel (estado, caixas, logs, downloads) fica no volume `/data` do serviço.
 `docker compose down` preserva os volumes; `down -v` os apaga.

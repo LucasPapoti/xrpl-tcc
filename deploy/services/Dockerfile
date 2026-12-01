@@ -9,13 +9,12 @@ COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY src/ src/
-COPY docs/diagrams/ docs/diagrams/
-COPY readme.md ./
+COPY data/rules.json data/rules.json
 
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin pistis \
     && mkdir /data && chown pistis /data
 USER pistis
 
-# 8080: interface (publicada só em 127.0.0.1 do host); 8090: API entre serviços (só na rede Docker).
+# 8080: API do navegador (publicada só em 127.0.0.1 do host, atrás do nginx); 8090: API entre serviços (só na rede Docker).
 EXPOSE 8080 8090
 CMD ["python", "-m", "src.pistis.web.app"]

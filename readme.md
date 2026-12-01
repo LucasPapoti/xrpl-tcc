@@ -28,8 +28,7 @@ A aplicação organiza quatro papéis: Loan Broker, Depositante, Tomador e Emiss
 - [🧬 Dependências do Projeto](#-dependências-do-projeto)
 - [🚀 Instalação](#-instalação)
 - [▶ Como Executar](#-como-executar)
-- [🖥 Interface](#-interface)
-- [🧪 Exemplos de Uso](#-exemplos-de-uso)
+- [🔌 API](#-api)
 - [🔬 Testes Standalone](#-testes-standalone)
 - [🧹 Limpeza](#-limpeza)
 - [📄 Código-fonte](#-código-fonte)
@@ -54,7 +53,7 @@ xrpl-tcc/
 │   │   │   ├── tomador/          # Credenciamento, Originação e Pagamento
 │   │   │   └── emissor_de_credenciais/ # Pedidos, Emissão e Revogação
 │   │   ├── infrastructure/        # Configuração, assinatura, RPC, persistência e logs
-│   │   └── web/                   # API local, rotas, templates, CSS e JavaScript
+│   │   └── web/                   # API HTTP do navegador e API entre serviços
 │   └── xrpl/extensions/           # Campos de Pistis no codec do xrpl-py
 ├── tests/
 │   ├── loan_broker/               # Scripts standalone do Loan Broker
@@ -80,7 +79,7 @@ xrpl-tcc/
 | [Python 3.13](https://www.python.org/) | Execução da aplicação e dos testes da PoC. |
 | [IPFS Kubo](https://github.com/ipfs/kubo) | Armazenamento local de documentos, executado via Docker. |
 
-As versões das bibliotecas Python estão fixadas em [requirements.txt](requirements.txt). A interface usa o servidor HTTP da biblioteca padrão, HTML, CSS e JavaScript; `requests` realiza as chamadas JSON-RPC e `python-dotenv` carrega o `.env`.
+As versões das bibliotecas Python estão fixadas em [requirements.txt](requirements.txt). A API usa o servidor HTTP da biblioteca padrão; `requests` realiza as chamadas JSON-RPC e `python-dotenv` carrega o `.env`.
 
 PyNaCl (libsodium) implementa as assinaturas Ed25519 das provas `eddsa-jcs-2022` e a cifragem das VCs (sealed box X25519); `base58` codifica as chaves Multikey e o `proofValue` em multibase base58btc.
 
@@ -165,11 +164,11 @@ docker exec xrpld-local /usr/local/bin/xrpld \
 Aguarde o estado `full` e os três serviços em execução. A seção `[features]` de `docker/xrpld.cfg` inclui `DID`, `PistisLending` e suas dependências. O entrypoint já está incluído na imagem; não é necessário um Dockerfile local.
 
 
-| Interface | Endereço |
+| Serviço | Endereço |
 |---|---|
 | JSON-RPC público local | `http://127.0.0.1:5005` |
 | JSON-RPC administrativo | `127.0.0.1:5006`, somente dentro do container |
-| Interface Pistis | `http://localhost:8080/poc-pistis/`, com `GUI_PORT=8080` |
+| API Pistis | `http://localhost:8080/poc-pistis/api/`, com `PISTIS_API_PORT=8080` |
 | API IPFS local | `http://127.0.0.1:5001`; não exposta na rede local |
 
 ## 2. Preparar e financiar as contas
@@ -182,13 +181,13 @@ make fund
 
 O comando executa os quatro scripts de funding, transferindo **10.000 XRP** da genesis para cada papel. Aguarde `tesSUCCESS` em cada operação. Se as contas já estiverem financiadas, não é necessário repetir esta etapa, pois cada execução envia novamente o saldo.
 
-## 3. Iniciar a interface
+## 3. Iniciar a API
 
 ```bash
 make run
 ```
 
-Abra <http://localhost:8080/poc-pistis/>. A porta vem de `GUI_PORT`; para substituí-la, use `make run PORT=<numero_da_porta>`. A interface permanece em primeiro plano e é encerrada com `Ctrl+C`.
+A API fica em <http://localhost:8080/poc-pistis/api/>. A porta vem de `PISTIS_API_PORT`; para substituí-la, use `make run PORT=<numero_da_porta>`. O processo permanece em primeiro plano e é encerrado com `Ctrl+C`. Para usar a interface, rode o [pistis-frontend](https://github.com/brunolima2696/pistis-frontend) apontando para essa URL e inclua a origem dele em `PISTIS_CORS_ORIGINS`.
 
 As seeds permanecem no servidor local. Os papéis representam contas configuradas, não sessões autenticadas de usuários. 
 
@@ -203,11 +202,11 @@ O volume `xrpl-local_ipfs-data` preserva documentos e pins do Kubo. Ele opera of
 
 | Arquivo | Conteúdo |
 |---|---|
-| `data/state.json` | IDs usados pela interface, conforme `STATE_FILE_PATH` |
+| `data/state.json` | IDs usados pela API, conforme `STATE_FILE_PATH` |
 | `data/proposals.jsonl` | Propostas abertas, aceitas e descartadas |
 | `data/emissor_de_credenciais/pending.jsonl` | Pedidos de credencial e situação da emissão |
-| `logfile.jsonl` na pasta `data/<role>` de cada papel | Registros das operações da interface ou dos testes |
-| `src/pistis/web/logfile.jsonl` | Registros de acesso HTTP, também exibidos no terminal |
+| `logfile.jsonl` na pasta `data/<role>` de cada papel | Registros das operações da API ou dos testes |
+| `data/http-logfile.jsonl` | Registros de acesso HTTP, também exibidos no terminal |
 | `data/emissor_de_credenciais/upload/<pedido>.vp.json` | VP opcional associada ao pedido de credencial (caixa privada do Emissor) |
 | `data/loan_broker/challenges.jsonl` | Desafios emitidos pelo Loan Broker (uso único, validade curta) |
 | `data/loan_broker/presentations.jsonl` | VPs recebidas do Tomador |
@@ -223,197 +222,25 @@ Esses arquivos são gerados durante o uso. Preservar os volumes do Docker não s
 
 ---
 
-# 🖥 Interface
+# 🔌 API
 
-A página inicial permite escolher o papel. Todas as áreas oferecem **Atualizar contexto** para recarregar IDs e regras. Ao abrir **Logs**, o `logfile.jsonl` da interface é carregado automaticamente para o papel atual. Na aba **DID**, cada botão abre uma janela com os campos específicos; use **Confirmar** para executar ou **Fechar** para sair sem executar.
+A interface fica no repositório [pistis-frontend](https://github.com/brunolima2696/pistis-frontend). Este projeto expõe a API que ela chama:
 
-| Página | Função |
+| Rota | Função |
 |---|---|
-| **Visão geral** | Acesso às áreas dos quatro papéis. |
-| **Visão do Fluxo** | Exibe os quatro diagramas do fluxo pela interface. |
-| **Documentação** | Exibe o README do projeto. |
+| `GET /poc-pistis/api/context?role=<papel>` | Contas, estado público (domínios, Vault, LoanBroker), políticas, regras e identidade do papel |
+| `POST /poc-pistis/api/<papel>/<operação>` | Executa uma operação do papel; corpo JSON com valores em texto; resposta `{"result": …}` ou `{"error": …}` |
+| `GET /poc-pistis/health` | Verificação de vida, sem autenticação |
 
-## DID  e Identidade
+`<papel>` é `loan-broker`, `depositante`, `tomador` ou `emissor-de-credenciais`. As operações de cada papel estão em `OPERATIONS`, em [`src/pistis/web/api.py`](src/pistis/web/api.py).
 
-**Upload DID** gera o documento DID a partir da conta do papel (ou valida um JSON enviado), publica-o no IPFS e salva sua URI, preenchida automaticamente ao abrir **XRPL DIDSet**, que registra a referência no ledger. **Consultar DID** lê o objeto e o documento no IPFS; **Baixar DID** salva uma cópia local e oferece download pelo navegador. **Consultar e baixar DID e metodologia do Emissor** resolve o serviço de metodologia publicado no DID. `Data` e `DIDDocument` aceitam conteúdo UTF-8 opcional. Prefira preencher apenas `URI = ipfs://<CID>`; cada campo admite 256 bytes, convertidos para hexadecimal pela aplicação. Ao menos um deve ser preenchido. Cada role possui um exemplo de documento DID em `data/<role>`.
-
-O documento gerado usa `@context` `["https://www.w3.org/ns/did/v1", "https://w3id.org/security/multikey/v1"]` e um `verificationMethod` `#key-1` do tipo `Multikey`, com `publicKeyMultibase` = `z` + base58btc(`0xed01` + chave pública Ed25519 da conta), referenciado em `authentication` e `assertionMethod`. Depositante e Tomador têm também `#key-x25519` (prefixo `0xec01`) em `keyAgreement`; o Emissor, o `service` de metodologia. Na resolução, a aplicação confere que `#key-1` deriva o endereço da conta do DID.
-
-## Loan Broker
-
-Rota: `/poc-pistis/loan-broker`.
-
-| Tela | Operações |
+| Variável | Uso |
 |---|---|
-| **DID** | Publicar e registrar seu DID; consultar e baixar DIDs e a metodologia do Emissor. |
-| **Política** | Adicionar/remover emissores, editar os tipos de Depositantes e Tomadores e salvar o `rules.json` da aplicação. |
-| **Domínios** | Criar o domínio do Depositante ou do Tomador, escolhendo na janela de seleção de 1 a 10 pares emissor/tipo do catálogo. |
-| **Vault** | Criar o Vault privado com `DomainID`, `BorrowerDomainID` e limite em XRP. |
-| **Loan Broker** | Registrar o Loan Broker associado ao Vault e definir seu limite total de crédito. |
-| **Cobertura** | Depositar ou retirar cobertura de primeiras perdas. |
-| **Subscrição** | **Gerar desafio** para o Tomador; em **Verificações recebidas**, listar as VPs recebidas e verificar a selecionada. |
-| **Originação** | Criar e assinar uma proposta; consultar propostas recebidas/enviadas, aceitar uma recebida ou descartar uma enviada. |
-| **Consulta** | Consultar os objetos Vault e Domain no ledger. |
-| **Exclusão** | Excluir Loan Broker, Vault ou domínio selecionado. |
-| **Logs** | Carregar os registros das operações deste papel na interface. |
-
-Em **Criar Proposta**, informe os IDs, a contraparte, o valor, as parcelas, o intervalo em `DD:HH:MM` (dias, horas e minutos) e os juros. O intervalo é convertido automaticamente para segundos. O primeiro clique abre o formulário; **Preparar e assinar proposta** registra a proposta local. Em **Consultar Propostas**, a contraparte revisa os termos e aceita, adicionando sua assinatura e submetendo `LoanSet`.
-
-Cada conta pode iniciar uma proposta pendente por vez. Não execute outras transações dessa conta, inclusive por scripts, até o aceite ou descarte: a assinatura depende de sua sequência.
-
-Salvar `rules.json` altera o catálogo local, não as regras dos domínios já criados.
-
-A verificação da VP exige, todas: prova `eddsa-jcs-2022` da VP pela chave de `authentication` do DID do Tomador; desafio emitido por este Loan Broker, não usado e não expirado (é consumido); `domain` igual ao DID do Loan Broker; prova da VC pela `assertionMethod` do DID do Emissor; `credentialSubject.id` igual ao `holder`; `validFrom ≤ agora ≤ validUntil`; `Credential` aceita e não expirada no ledger com o mesmo titular, Emissor e `CredentialType`; e o par (Emissor, `CredentialType`) entre os aceitos pelo domínio `BorrowerDomainID` do Vault. Criar ou aceitar proposta é recusado sem verificação válida recente do Tomador, ou se o principal exceder `recommendedLimit` ou o prazo (parcelas × intervalo) exceder `maxTermDays`.
-
-## Depositante
-
-Rota: `/poc-pistis/depositante`.
-
-| Tela | Operações |
-|---|---|
-| **DID** | Publicar e registrar seu DID; consultar e baixar DIDs e a metodologia do Emissor. |
-| **Solicitar Credencial** | Selecionar Emissor e tipo; opcionalmente anexar uma VP JSON e registrar o pedido local no `pending.jsonl` do Emissor. |
-| **Credenciais Pendentes** | Listar credenciais emitidas para a conta, ainda não aceitas e não expiradas; selecionar e aceitar uma delas ou usar **Baixar VC cifrada**. |
-| **Verificar Credenciais** | Listar as credenciais aceitas e não expiradas; selecionar uma e usar **Baixar VC cifrada** para recuperar o envelope sem decifrá-lo. |
-| **Depósito** | Informar `VaultID` e valor em XRP; submeter `VaultDeposit`. |
-| **Saque** | Informar `VaultID` e valor em XRP; submeter `VaultWithdraw`. |
-| **Consultar Vault** | Resolver as regras dos dois domínios associados ao Vault no ledger. |
-| **Logs** | Carregar os registros das operações deste papel na interface. |
-
-O exemplo de DID do Depositante fica em `data/depositante/`; os scripts standalone usam uma cópia independente em `tests/data/depositante/`, com sufixo `.test.json`.
-
-A VP ao Emissor é opcional e serve só de evidência para a avaliação dele. A emissão e o aceite no ledger são operações separadas.
-
-## Tomador
-
-Rota: `/poc-pistis/tomador`.
-
-| Tela | Operações |
-|---|---|
-| **DID** | Publicar e registrar seu DID; consultar e baixar DIDs e a metodologia do Emissor. |
-| **Solicitar Credencial** | Selecionar Emissor e tipo; opcionalmente anexar uma VP JSON e registrar o pedido local no `pending.jsonl` do Emissor. |
-| **Credenciais Pendentes** | Listar credenciais emitidas para a conta, ainda não aceitas e não expiradas; selecionar e aceitar uma delas ou usar **Baixar VC cifrada**. |
-| **Verificar Credenciais** | Listar as credenciais aceitas e não expiradas; selecionar uma e usar **Baixar VC cifrada** para recuperar o envelope sem decifrá-lo. |
-| **Apresentar Credencial** | Decifrar a VC da `Credential` com a chave X25519, montar a VP com o desafio do Loan Broker (`domain` = DID do Loan Broker), assiná-la e entregá-la. |
-| **Originação** | Criar proposta para o Loan Broker ou consultar e aceitar uma proposta recebida; descartar uma proposta enviada. |
-| **Pagamento** | Informar `LoanID` e valor em XRP; submeter `LoanPay`. |
-| **Consultar Empréstimo** | Consultar o Loan, seus campos de credenciamento e o estado após pagamento. |
-| **Consultar Vault** | Consultar as regras de credenciamento associadas ao Vault. |
-| **Encerramento** | Excluir o objeto Loan quitado com `LoanDelete`. |
-| **Logs** | Carregar os registros das operações deste papel na interface. |
-
-O exemplo de DID do Tomador fica em `data/tomador/`; os scripts standalone usam uma cópia independente em `tests/data/tomador/`, com sufixo `.test.json`.
-
-A VP ao Emissor é opcional. A VP que importa é a entregue ao Loan Broker em **Apresentar Credencial**; por ora a entrega usa a caixa local do Loan Broker (`data/loan_broker/presentations.jsonl`).
-
-Em **Criar Proposta**, informe os IDs, a contraparte, o valor, as parcelas, o intervalo em `DD:HH:MM` (dias, horas e minutos) e os juros. O intervalo é convertido automaticamente para segundos. O primeiro clique abre o formulário; **Preparar e assinar proposta** registra a proposta local. Em **Consultar Propostas**, a contraparte revisa os termos e aceita, adicionando sua assinatura e submetendo `LoanSet`.
-
-Cada conta pode iniciar uma proposta pendente por vez. Não execute outras transações dessa conta, inclusive por scripts, até o aceite ou descarte: a assinatura depende de sua sequência.
-
-## Emissor de Credenciais
-
-Rota: `/poc-pistis/emissor-de-credenciais`.
-
-| Tela | Operações |
-|---|---|
-| **DID** | Publicar a metodologia e seu DID no IPFS, registrar a URI com **XRPL DIDSet**, consultar e baixar DIDs. |
-| **Verificar Pedidos** | Listar pedidos pendentes destinados à conta do Emissor; selecionar um, consultar a VP ao lado, usar **Baixar VP** ou usar o pedido na emissão. |
-| **Emitir Credencial** | Conferir o pedido selecionado, informar a expiração (obrigatória para Tomador) e, para Tomador, a avaliação fictícia (classe de risco, limite recomendado em XRP, prazo máximo, data); emitir `CredentialCreate`. |
-| **Revogação** | Informar papel, conta e tipo; excluir a credencial com `CredentialDelete`. |
-| **Consulta** | Filtrar por Depositante ou Tomador e listar as credenciais emitidas para esse papel. |
-| **Logs** | Carregar os registros das operações deste papel na interface. |
-
-
-**Publicar metodologia** envia o JSON ao IPFS. Faça isso antes de **Upload DID**: o DID gerado referencia a metodologia salva no estado (num JSON enviado, o placeholder `CID_METODOLOGIA` é substituído). Os exemplos estão em `data/emissor_de_credenciais/`; os scripts standalone usam cópias independentes em `tests/data/emissor_de_credenciais/`, com sufixo `.test.json`.
-
-**Baixar VP** salva a VP opcional do pedido em `data/emissor_de_credenciais/download/<conta>-<pedido>.vp.json` e oferece download pelo navegador. Ela permanece local, não é publicada no IPFS nem enviada ao Loan Broker, e não é verificada.
-
-Ao emitir, a aplicação gera a VC de resultado: `PistisCreditEligibilityCredential` para o Tomador (`credentialSubject` com `id`, `credentialType`, `riskClass`, `recommendedLimit` em XRP, `maxTermDays`, `methodology` e `assessmentDate`) ou `PistisDepositorCredential` para o Depositante (só `credentialType`); `validUntil` é a `Expiration` da `Credential`. A VC é assinada com Data Integrity `eddsa-jcs-2022` (JCS, RFC 8785; SHA-256; Ed25519; `proofValue` em multibase base58btc), pela `assertionMethod` `#key-1` do Emissor, e cifrada com sealed box da libsodium (X25519-XSalsa20-Poly1305) para a chave `keyAgreement` do titular. Somente o envelope `{"type": "PistisEncryptedVC", "version": 3, ...}` é publicado no IPFS; `CredentialCreate.URI` recebe essa referência. A implementação reproduz o vetor de teste `eddsa-jcs-2022` da recomendação W3C (`tests/unit`).
-
-O pedido de credencial é local; a emissão cria o objeto no ledger, e o titular ainda precisa aceitá-lo. A expiração opcional é escolhida por data e hora no fuso local do navegador e convertida automaticamente para o formato XRPL. Deixar o campo vazio emite a credencial de Depositante sem expiração; a do Tomador exige expiração.
-
-[⬆ Voltar ao topo](#topo)
-
----
-
-# 🧪 Exemplos de Uso
-
-## Fluxo pela interface
-
-O fluxo é dividido em quatro etapas, documentadas pelos diagramas em `docs/diagrams`:
-
-[1. Configuração de Identidade;](docs/diagrams/configuracao-identidade.mermaid)
-
-[2. Configuração do Lending Protocol;](docs/diagrams/configuracao-lending-protocol.mermaid)
-
-[3. Autorização e Consulta do Depositante;](docs/diagrams/autorizacao-consulta-depositante.mermaid)
-
-[4. Autorização do Tomador e Ciclo do Empréstimo.](docs/diagrams/autorizacao-tomador-ciclo-emprestimo.mermaid)
-
-
-## Roteiro de execução
-
-Com XRPL e IPFS saudáveis (`make status`), as quatro contas financiadas (`make fund`) e a interface em execução (`make run`):
-
-### 1. Configuração de Identidade
-
-1.1. **Emissor → DID → Publicar metodologia:** selecione `data/emissor_de_credenciais/metodologia-emissor-de-credenciais.json` e publique no IPFS. Confira o CID retornado.
-
-1.2. **Emissor → DID → Upload DID:** deixe o arquivo vazio para gerar o DID a partir da conta; ele referencia a metodologia publicada. Depois clique em **XRPL DIDSet**, mantendo a URI retornada. Os campos `Data` e `DIDDocument` podem ficar vazios.
-
-1.3. **Depositante e Tomador → DID:** cada papel usa **Upload DID** sem arquivo (o DID é gerado com a chave da conta e a chave X25519 do `.env`) e executa **XRPL DIDSet** com a URI preenchida.
-
-1.4. **Depositante e Tomador → DID:** clique em **Consultar e baixar DID e metodologia do Emissor** para conferir o catálogo de metodologias do Emissor.
-
-### 2. Configuração do Lending Protocol
-
-2.1. **Loan Broker → Política:** confira o endereço do Emissor e defina as políticas de acesso: `PISTIS:DEPOSITOR:v1` para Depositantes e `PISTIS:CREDIT-ELIG:B:v1` para Tomadores; salve as regras.
-
-2.2. **Domínios:** crie o domínio do Depositante selecionando suas regras; repita para o domínio do Tomador.
-
-2.3. **Vault:** confira os IDs preenchidos e crie o Vault privado.
-
-2.4. **Loan Broker:** registre o Loan Broker; em **Cobertura**, deposite o valor da cobertura inicial: **1.000 XRP**.
-
-### 3. Autorização e Consulta do Depositante
-
-3.1. **Depositante → Consultar Vault:** confira as regras dos domínios associados.
-
-3.2. **Depositante → Solicitar Credencial:** selecione o tipo aceito pelo domínio; a VP é opcional.
-
-3.3. **Emissor → Verificar Pedidos:** selecione o pedido do Depositante. Use o pedido na emissão e, em **Emitir Credencial**, defina expiração e emita. A aplicação publica a VC de resultado cifrada no IPFS e registra sua URI na Credential emitida.
-
-3.4. **Depositante → Credenciais Pendentes:** selecione e aceite sua credencial. Em **Verificar Credenciais**, selecione-a e use **Baixar VC cifrada** para baixar a VC de resultado associada, em `data/depositante/download`
-
-3.5. **Depositante → Depósito:** Defina **Valor do depósito (XRP)** e deposite a liquidez no Vault.
-
-### 4. Autorização do Tomador e Ciclo do Empréstimo
-
-4.1. **Tomador → Consultar Vault:** confira as regras dos domínios associados.
-
-4.2. **Tomador → Solicitar Credencial:** selecione o tipo aceito pelo domínio; a VP é opcional.
-
-4.3. **Emissor → Verificar Pedidos:** selecione o pedido do Tomador. Use o pedido na emissão e, em **Emitir Credencial**, defina a expiração e a avaliação (padrão: limite de 500 XRP, 360 dias) e emita. A aplicação publica a VC de resultado cifrada no IPFS e registra sua URI na Credencial emitida.
-
-4.4. **Tomador → Credenciais Pendentes:** selecione e aceite sua credencial. Em **Verificar Credenciais**, selecione-a e use **Baixar VC cifrada** para baixar a VC de resultado associada, em `data/tomador/download`.
-
-4.5. **Loan Broker → Subscrição → Gerar desafio.** Em seguida, **Tomador → Apresentar Credencial** (campos vazios usam a primeira `Credential` com URI e o último desafio aberto). Por fim, **Loan Broker → Subscrição → Verificações recebidas**: selecione a VP e verifique.
-
-4.6. **Loan Broker → Originação → Criar Proposta:** defina o **Valor do empréstimo (XRP)**, **Número de parcelas**, **Intervalo entre parcelas (DIAS:HORAS:MINUTOS)** e **Juros (%)**; prepare e assine.
-
-4.7. **Tomador → Originação → Consultar Propostas:** selecione a proposta recebida, revise os termos e aceite.
-
-4.8. **Tomador → Consultar Empréstimo:** confira o Loan criado. Os campos `CredentialIssuer` e `CredentialType` são visíveis no objeto.
-
-4.9. **Tomador → Pagamento:** pague o empréstimo. Consulte novamente para conferir a quitação.
-
-4.10. **Tomador → Encerramento:** exclua o Loan quitado.
-
-
-Aguarde `tesSUCCESS` nas transações. Pedidos e preparação de propostas são locais; consultas não criam transações. Os logs ficam disponíveis na aba **Logs** de cada papel.
-
-Para testar a outra direção, o **Tomador** cria a proposta e o **Loan Broker** a consulta e aceita; o aceite também exige a verificação da VP. O pagamento continua sendo responsabilidade do Tomador.
-
+| `PISTIS_CORS_ORIGINS` | Origens do front aceitas pelo navegador (ex.: `http://localhost:5173`) |
+| `PISTIS_API_TOKEN` | Token exigido em `Authorization: Bearer`; opcional localmente, obrigatório em um serviço de papel |
+| `PISTIS_ALLOWED_HOSTS` | Hosts aceitos além de `127.0.0.1` e `localhost` na porta da API |
+
+A implantação na vps, com HTTPS e atualização automática a partir do `main`, está em [`deploy/services/README.md`](deploy/services/README.md).
 
 [⬆ Voltar ao topo](#topo)
 
@@ -482,7 +309,7 @@ python -m tests.tomador.accept_credential
 python -m tests.depositante.deposit
 ```
 
-Apresente a credencial ao Loan Broker, prepare, submeta, pague e encerre. `prepare_loan` e o aceite pelo Tomador passam pelos casos de uso da interface: sem verificação válida da VP, ou com principal ou prazo acima da VC, a proposta é recusada.
+Apresente a credencial ao Loan Broker, prepare, submeta, pague e encerre. `prepare_loan` e o aceite pelo Tomador passam pelos casos de uso da API: sem verificação válida da VP, ou com principal ou prazo acima da VC, a proposta é recusada.
 
 ```bash
 python -m tests.loan_broker.issue_challenge
@@ -498,7 +325,7 @@ python -m tests.tomador.delete_loan
 
 O empréstimo padrão é de **100 XRP**, em uma parcela, sem juros ou taxas contratuais; taxas de transação do ledger continuam sendo cobradas. A liquidez permanece no Vault.
 
-Os scripts usam os mesmos casos de uso DID/VC/VP da interface, mas mantêm pedidos, desafios, VPs recebidas e propostas próprios em pastas de teste. A emissão gera uma VC de resultado cifrada no IPFS e sua `Credential` on-chain. Os domínios usam `LOAN_BROKER_TEST_RULES_PATH`.
+Os scripts usam os mesmos casos de uso DID/VC/VP da API, mas mantêm pedidos, desafios, VPs recebidas e propostas próprios em pastas de teste. A emissão gera uma VC de resultado cifrada no IPFS e sua `Credential` on-chain. Os domínios usam `LOAN_BROKER_TEST_RULES_PATH`.
 
 ### Operações adicionais
 
@@ -512,7 +339,7 @@ Os scripts usam os mesmos casos de uso DID/VC/VP da interface, mas mantêm pedid
 
 A retirada de cobertura e a exclusão de objetos dependem das obrigações existentes. Não execute outra operação da conta do Loan Broker entre `prepare_loan` e `sign_submit_loan`.
 
-O prefixo de contraparte padrão é `53545800`. Se `fixCleanup3_4_0` estiver ativo, use `43505400` em `tests/tomador/sign_submit_loan.py` e em `PISTIS_COUNTERPARTY_PREFIX` para a interface. A correção diferencia a assinatura principal da assinatura da contraparte, impedindo que uma seja reutilizada no papel da outra.
+O prefixo de contraparte padrão é `53545800`. Se `fixCleanup3_4_0` estiver ativo, use `43505400` em `tests/tomador/sign_submit_loan.py` e em `PISTIS_COUNTERPARTY_PREFIX` para a API. A correção diferencia a assinatura principal da assinatura da contraparte, impedindo que uma seja reutilizada no papel da outra.
 
 Os parâmetros de cada script ficam imediatamente após os imports. Contas e regras devem corresponder ao `.env`.
 
@@ -528,7 +355,7 @@ python -m unittest discover -s tests/unit -t .
 
 # 🧹 Limpeza
 
-Encerre a interface com `Ctrl+C` antes de limpar o ambiente. Os comandos abaixo atuam sobre os containers.
+Encerre a API com `Ctrl+C` antes de limpar o ambiente. Os comandos abaixo atuam sobre os containers.
 
 | Comando | Efeito |
 |---|---|
@@ -537,11 +364,11 @@ Encerre a interface com `Ctrl+C` antes de limpar o ambiente. Os comandos abaixo 
 | `make reset` | **Remove** containers, volumes e dados locais de execução. Preserva a imagem e exige confirmação `RESET`. |
 | `make purge` | Executa o **reset** e **também remove** as referências das imagens XRPL e Kubo. Exige confirmação `PURGE`. |
 
-Após `stop` ou `down`, use `make up` para retomar a chain com o mesmo ledger e `make run` para iniciar a interface. Não é necessário financiar novamente contas que mantêm saldo.
+Após `stop` ou `down`, use `make up` para retomar a chain com o mesmo ledger e `make run` para iniciar a API. Não é necessário financiar novamente contas que mantêm saldo.
 
-`reset` e `purge` apagam os estados da aplicação e dos testes, os pedidos de credencial, as propostas, as transações parcialmente assinadas e os logs locais, incluindo os acessos HTTP. Respeitam os caminhos configurados no `.env` e preservam `.env`, `rules.json`, `.venv` e código-fonte. **Não há backup dos dados removidos.** Após a limpeza, execute `make up`, `make fund` e refaça a configuração pela interface.
+`reset` e `purge` apagam os estados da aplicação e dos testes, os pedidos de credencial, as propostas, as transações parcialmente assinadas e os logs locais, incluindo os acessos HTTP. Respeitam os caminhos configurados no `.env` e preservam `.env`, `rules.json`, `.venv` e código-fonte. **Não há backup dos dados removidos.** Após a limpeza, execute `make up`, `make fund` e refaça a configuração pela API (ou pelo front).
 
-A limpeza também remove o volume IPFS, os anexos de VP e os downloads JSON nas pastas de cada papel, tanto da interface quanto dos testes. Preserva os documentos de exemplo em `data/` e suas cópias `.test.json` em `tests/data/`. Cópias salvas fora do projeto pelo navegador não são removidas.
+A limpeza também remove o volume IPFS, os anexos de VP e os downloads JSON nas pastas de cada papel, tanto da API quanto dos testes. Preserva os documentos de exemplo em `data/` e suas cópias `.test.json` em `tests/data/`. Cópias salvas fora do projeto pelo navegador não são removidas.
 
 
 [⬆ Voltar ao topo](#topo)

@@ -17,7 +17,7 @@ up: ## Inicia a chain e o IPFS local. Baixa as imagens se estiverem ausentes.
 fund: ## Financia as quatro contas. Repetir transfere o saldo novamente.
 	@"$(PYTHON)" scripts/project.py fund
 
-run: ## Executa a interface em primeiro plano; encerre com Ctrl+C. Opcionalmente use PORT=<NUM_PORTA> para subir em uma porta diferente.
+run: ## Executa a API em primeiro plano; encerre com Ctrl+C. Opcionalmente use PORT=<NUM_PORTA> para subir em uma porta diferente.
 	@"$(PYTHON)" scripts/project.py run $(if $(PORT),--port "$(PORT)",)
 
 stop: ## Apenas para os containers; mantém containers, volumes e imagem.

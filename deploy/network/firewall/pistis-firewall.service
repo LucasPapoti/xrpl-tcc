@@ -1,0 +1,13 @@
+[Unit]
+Description=Pistis: restringe as portas de peer do XRP Ledger aos nós permitidos
+After=docker.service
+Requires=docker.service
+PartOf=docker.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/pistis-firewall.sh
+
+[Install]
+WantedBy=multi-user.target docker.service

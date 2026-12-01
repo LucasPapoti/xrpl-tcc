@@ -1,0 +1,10 @@
+[Unit]
+Description=Pistis: verifica atualização dos serviços a cada 2 minutos
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=2min
+RandomizedDelaySec=15s
+
+[Install]
+WantedBy=timers.target

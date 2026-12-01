@@ -1,12 +1,13 @@
 name: pistis-services
 
-# Um serviço por papel, cada um só com a própria chave (env/<papel>.env, gerado por split-env.py)
-# e falando com o próprio nó da rede PoC. Interface publicada só em 127.0.0.1 do host;
-# a API entre serviços (porta 8090) fica restrita à rede Docker pistis-network_pistis.
+# Um serviço por papel, cada um só com a própria chave e o próprio token de API (env/<papel>.env,
+# gerado por split-env.py), falando com o próprio nó da rede PoC. A API do navegador é publicada só
+# em 127.0.0.1 do host; o nginx do host a expõe em HTTPS como <papel>.${PISTIS_PUBLIC_DOMAIN}.
+# A API entre serviços (porta 8090) fica restrita à rede Docker pistis-network_pistis.
+# Variáveis do compose (arquivo .env ao lado deste): PISTIS_IMAGE_TAG, PISTIS_PUBLIC_DOMAIN, PISTIS_CORS_ORIGINS.
 
 x-service: &service
-  image: pistis-services:local
-  pull_policy: never
+  image: ghcr.io/brunolima2696/pistis-services:${PISTIS_IMAGE_TAG:-main}
   restart: unless-stopped
   networks: [pistis]
   cpus: 0.3
@@ -17,7 +18,8 @@ x-service: &service
 
 x-env: &env
   PISTIS_BIND: 0.0.0.0
-  GUI_PORT: "8080"
+  PISTIS_API_PORT: "8080"
+  PISTIS_CORS_ORIGINS: ${PISTIS_CORS_ORIGINS:?defina as origens do front no .env}
   PISTIS_PEER_PORT: "8090"
   PISTIS_DATA_DIR: /data
   STATE_FILE_PATH: /data/state.json
@@ -32,7 +34,7 @@ x-env: &env
 services:
   loan-broker:
     <<: *service
-    # A imagem é construída uma vez, aqui, e reutilizada pelos outros três serviços.
+    # O CI publica a imagem no GHCR; `docker compose build loan-broker` gera a mesma imagem localmente.
     build:
       context: ../..
       dockerfile: deploy/services/Dockerfile
@@ -44,7 +46,7 @@ services:
       PISTIS_ROLE: loan_broker
       PISTIS_JSON_RPC_URL: http://val-2:5005
       LOAN_BROKER_RULES_PATH: /data/loan_broker/rules.json
-      PISTIS_ALLOWED_HOSTS: 127.0.0.1:8081,localhost:8081
+      PISTIS_ALLOWED_HOSTS: 127.0.0.1:8081,localhost:8081,loan-broker.${PISTIS_PUBLIC_DOMAIN:-76-13-164-141.sslip.io}
     ports: ["127.0.0.1:8081:8080"]
     volumes: [loan-broker-data:/data]
 
@@ -58,7 +60,7 @@ services:
       PISTIS_ROLE: depositante
       # O observador não valida; ele retransmite as transações submetidas aos validadores.
       PISTIS_JSON_RPC_URL: http://obs:5005
-      PISTIS_ALLOWED_HOSTS: 127.0.0.1:8082,localhost:8082
+      PISTIS_ALLOWED_HOSTS: 127.0.0.1:8082,localhost:8082,depositante.${PISTIS_PUBLIC_DOMAIN:-76-13-164-141.sslip.io}
     ports: ["127.0.0.1:8082:8080"]
     volumes: [depositante-data:/data]
 
@@ -71,7 +73,7 @@ services:
       <<: *env
       PISTIS_ROLE: tomador
       PISTIS_JSON_RPC_URL: http://val-1:5005
-      PISTIS_ALLOWED_HOSTS: 127.0.0.1:8083,localhost:8083
+      PISTIS_ALLOWED_HOSTS: 127.0.0.1:8083,localhost:8083,tomador.${PISTIS_PUBLIC_DOMAIN:-76-13-164-141.sslip.io}
     ports: ["127.0.0.1:8083:8080"]
     volumes: [tomador-data:/data]
 
@@ -84,7 +86,7 @@ services:
       <<: *env
       PISTIS_ROLE: emissor_de_credenciais
       PISTIS_JSON_RPC_URL: http://val-3:5005
-      PISTIS_ALLOWED_HOSTS: 127.0.0.1:8084,localhost:8084
+      PISTIS_ALLOWED_HOSTS: 127.0.0.1:8084,localhost:8084,emissor-de-credenciais.${PISTIS_PUBLIC_DOMAIN:-76-13-164-141.sslip.io}
     ports: ["127.0.0.1:8084:8080"]
     volumes: [emissor-de-credenciais-data:/data]
 

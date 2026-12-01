@@ -1,20 +1,17 @@
-import json
+from src.pistis.application.common import proposal_id
+from src.pistis.application.proposals import open_records
+from tests.utils.did import context, run
 
-from tests.utils.common import (
-    logged_operation,
-    PENDING_LOAN_FILE, created_id, save_state, sign_counterparty, submit_signed, wallet,
-)
-
-SEED = None
-COUNTERPARTY_PREFIX = "53545800"  # Use "43505400" if fixCleanup3_4_0 is enabled.
+PROPOSAL_ID = None  # None selects the latest open proposal addressed to the Tomador.
 
 
-@logged_operation("tomador", "sign_submit_loan")
 def main():
-    transaction = json.loads(PENDING_LOAN_FILE.read_text(encoding="utf-8"))
-    signed = sign_counterparty(transaction, wallet("tomador", SEED), COUNTERPARTY_PREFIX)
-    result = submit_signed(signed)
-    save_state(loan_id=created_id(result, "Loan"))
+    ctx = context()
+    account = ctx.address("tomador")
+    records = [r for r in open_records(ctx) if r["transaction"].get("Counterparty") == account]
+    record = next(r for r in reversed(records) if not PROPOSAL_ID or r["id"] == PROPOSAL_ID)
+    run("tomador", "sign_submit_loan", {"proposal_id": record["id"],
+        "proposal_fingerprint": proposal_id(record["transaction"])})
 
 
 if __name__ == "__main__":

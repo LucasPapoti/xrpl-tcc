@@ -11,7 +11,7 @@ from src.pistis.infrastructure.config import settings
 from .flow import DIAGRAMS
 
 PAGE = {"title": "Documentação", "template": "documentation.html"}
-README_FILE = settings.PROJECT_DIR / "README.md"
+README_FILE = settings.PROJECT_DIR / "readme.md"
 REPOSITORY = "https://github.com/brunolima2696/xrpl-tcc/blob/HEAD/"
 
 

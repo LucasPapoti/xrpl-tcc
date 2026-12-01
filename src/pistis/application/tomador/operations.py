@@ -1,7 +1,7 @@
 """Borrower use cases."""
 
 from src.pistis.application.common import drops
-from src.pistis.application import credentials, proposals
+from src.pistis.application import credentials, presentations, proposals
 
 
 def accept_credential(ctx, values):
@@ -18,6 +18,10 @@ def pending_credentials(ctx, values):
 
 def active_credentials(ctx, values):
     return credentials.list_credentials(ctx, "tomador", True)
+
+
+def present_credential(ctx, values):
+    return presentations.present_credential(ctx, "tomador", values)
 
 
 def consult_vault(ctx, values):

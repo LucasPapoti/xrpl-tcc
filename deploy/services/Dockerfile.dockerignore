@@ -1,0 +1,18 @@
+# Contexto de build = raiz do projeto. Segredos, estado local e ambientes nunca entram na imagem.
+**/.env
+**/*.env
+.venv
+**/__pycache__
+**/*.pyc
+.git
+deploy
+tests
+evidence
+ipfs
+docker
+src/**/*.jsonl
+data/state.json
+data/pending_loan_set.json
+data/**/*.jsonl
+data/*/upload
+data/*/download

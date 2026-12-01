@@ -1,15 +1,26 @@
-"""DID publication, resolution and local downloads, shared by web and role scripts."""
+"""DID generation, publication, resolution and local downloads, shared by web and role scripts."""
 
 import hashlib
 import json
 import re
 
 from xrpl.core.addresscodec import decode_classic_address, is_valid_classic_address
+from xrpl.core.keypairs import derive_classic_address
 
 from src.pistis.infrastructure.config import settings
-from src.pistis.infrastructure.document_crypto import CURVE, jwk_point
+from src.pistis.infrastructure.document_crypto import (
+    ED25519_PUB, X25519_PUB, from_multikey, multikey, xrpl_public_key,
+)
 from src.pistis.infrastructure.ipfs import IPFS, MAX_DOCUMENT_BYTES, cid_from_uri
 from src.pistis.infrastructure.storage.json_store import JsonStore
+
+DID_CONTEXT = ["https://www.w3.org/ns/did/v1", "https://w3id.org/security/multikey/v1"]
+HOLDER_ROLES = ("tomador", "depositante")
+METHODOLOGY_SERVICE = "urn:pistis:service:methodology"
+SIGNING_KEY = "#key-1"
+ENCRYPTION_KEY = "#key-x25519"
+PRIVATE_FIELDS = ("d", "seed", "privatekey", "private_key", "master_seed",
+                  "privatekeymultibase", "secretkeymultibase", "privatekeyjwk")
 
 
 def document_json(content):
@@ -40,10 +51,10 @@ def account_from_did(identifier):
 
 
 def public_document(value):
-    # Reject private material anywhere, including accidentally uploaded JWKs.
+    # Reject private material anywhere, including accidentally uploaded keys.
     if isinstance(value, dict):
         for key, item in value.items():
-            if key.lower() in ("d", "seed", "privatekey", "private_key", "master_seed"):
+            if key.lower() in PRIVATE_FIELDS:
                 raise ValueError("Documentos públicos não podem conter chaves privadas ou seeds.")
             public_document(item)
     elif isinstance(value, list):
@@ -51,18 +62,95 @@ def public_document(value):
             public_document(item)
 
 
-def verification_key(document, relation):
-    methods = {m["id"]: m for m in document.get("verificationMethod", []) if isinstance(m, dict)}
-    for name in ("authentication", "assertionMethod", "keyAgreement"):
-        methods.update({m["id"]: m for m in document.get(name, []) if isinstance(m, dict)})
+def absolute(document_id, reference):
+    return document_id + reference if isinstance(reference, str) and reference.startswith("#") else reference
+
+
+def relation_keys(document, relation):
+    """Raw public keys {absolute method id: bytes} usable for a verification relationship."""
+    identifier = document.get("id")
+    methods = {}
+    for item in document.get("verificationMethod", []):
+        if isinstance(item, dict):
+            methods[absolute(identifier, item.get("id"))] = item
+    codec = X25519_PUB if relation == "keyAgreement" else ED25519_PUB
+    keys = {}
     for reference in document.get(relation, []):
-        method = reference if isinstance(reference, dict) else methods.get(reference)
-        if method is None and isinstance(reference, str) and reference.startswith(document["id"] + "#"):
-            method = methods.get(reference[len(document["id"]):])
-        if method and method.get("controller") == document["id"]:
-            jwk_point(method.get("publicKeyJwk", {}))
-            return method
-    raise ValueError(f"O DID não contém chave secp256k1 para {relation}.")
+        method = reference if isinstance(reference, dict) else methods.get(absolute(identifier, reference))
+        if not isinstance(method, dict) or method.get("type") != "Multikey" or method.get("controller") != identifier:
+            continue
+        try:
+            keys[absolute(identifier, method.get("id"))] = from_multikey(method.get("publicKeyMultibase"), codec)
+        except ValueError:
+            continue
+    return keys
+
+
+def verification_key(document, relation):
+    keys = relation_keys(document, relation)
+    if not keys:
+        raise ValueError(f"O DID não contém chave Multikey válida para {relation}.")
+    method_id, key = next(iter(keys.items()))
+    return {"id": method_id, "key": key}
+
+
+def methodology_uri(document):
+    for service in document.get("service", []):
+        if isinstance(service, dict) and service.get("type") == METHODOLOGY_SERVICE:
+            uri = service.get("serviceEndpoint", "")
+            cid_from_uri(uri)
+            return uri
+    raise ValueError("O DID do Emissor não referencia uma metodologia.")
+
+
+def check_did_document(document, account, role=None):
+    """Structural checks of the Pistis DID format; #key-1 must be the account's Ed25519 key."""
+    public_document(document)
+    identifier = did_id(account)
+    if document.get("id") != identifier:
+        raise ValueError("O id do documento deve corresponder à conta e à rede configurada.")
+    context = document.get("@context")
+    if not isinstance(context, list) or context[:2] != DID_CONTEXT:
+        raise ValueError("O @context deve ser " + json.dumps(DID_CONTEXT) + ".")
+    key_id = identifier + SIGNING_KEY
+    for relation in ("authentication", "assertionMethod"):
+        key = relation_keys(document, relation).get(key_id)
+        if key is None:
+            raise ValueError(f"{relation} deve referenciar {SIGNING_KEY} (Multikey Ed25519).")
+        if derive_classic_address("ED" + key.hex().upper()) != account:
+            raise ValueError(f"A chave {SIGNING_KEY} deve ser a chave Ed25519 da conta XRPL.")
+    if role in HOLDER_ROLES:
+        verification_key(document, "keyAgreement")
+    if role == "emissor_de_credenciais":
+        methodology_uri(document)
+    return document
+
+
+def build_did_document(ctx, role):
+    account = ctx.address(role)
+    identifier = did_id(account)
+    document = {
+        "@context": list(DID_CONTEXT), "id": identifier,
+        "verificationMethod": [{
+            "id": identifier + SIGNING_KEY, "type": "Multikey", "controller": identifier,
+            "publicKeyMultibase": multikey(xrpl_public_key(ctx.wallet(role).public_key), ED25519_PUB),
+        }],
+        "authentication": [SIGNING_KEY], "assertionMethod": [SIGNING_KEY],
+    }
+    if role in HOLDER_ROLES:
+        public = bytes(ctx.encryption_key(role).public_key)
+        document["verificationMethod"].append({
+            "id": identifier + ENCRYPTION_KEY, "type": "Multikey", "controller": identifier,
+            "publicKeyMultibase": multikey(public, X25519_PUB),
+        })
+        document["keyAgreement"] = [ENCRYPTION_KEY]
+    if role == "emissor_de_credenciais":
+        uri = ctx.state.read().get("methodology_uri")
+        if not uri:
+            raise ValueError("Publique a metodologia antes de gerar o DID do Emissor.")
+        document["service"] = [{"id": identifier + "#metodologia", "type": METHODOLOGY_SERVICE,
+                                "serviceEndpoint": uri}]
+    return document
 
 
 def ipfs(ctx):
@@ -70,7 +158,8 @@ def ipfs(ctx):
 
 
 def role_directory(ctx, role):
-    return getattr(ctx, "data_root", settings.PROJECT_DIR / "data") / role
+    # data_root lets the test scripts isolate their files; the app uses its data directory (PISTIS_DATA_DIR).
+    return (getattr(ctx, "data_root", None) or ctx.log_root) / role
 
 
 def save_download(ctx, role, name, document, folder="download"):
@@ -86,30 +175,30 @@ def save_download(ctx, role, name, document, folder="download"):
     return {"filename": name, "saved_to": str(path), "document": document}
 
 
+def generate_did(ctx, role, values):
+    return {"did": did_id(ctx.address(role)), "document": build_did_document(ctx, role)}
+
+
 def upload_did(ctx, role, values):
-    document = document_json(values.get("did_document", ""))
-    public_document(document)
-    identifier = did_id(ctx.address(role))
-    if document.get("id") != identifier:
-        raise ValueError("O id do documento deve corresponder à conta deste papel e à rede configurada.")
-    key = verification_key(document, "authentication")
-    point = jwk_point(key["publicKeyJwk"])
-    if bytes(CURVE.encode_point(point, compressed=True)).hex().upper() != ctx.wallet(role).public_key:
-        raise ValueError("A chave de autenticação deve corresponder à conta XRPL deste papel.")
-    if role == "emissor_de_credenciais":
-        verification_key(document, "assertionMethod")
-        for service in document.get("service", []):
-            if service.get("type") == "urn:pistis:service:methodology":
-                if service.get("serviceEndpoint") == "ipfs://CID_METODOLOGIA":
+    """Publish the DID document; with no file, it is generated from this role's account."""
+    if values.get("did_document"):
+        document = document_json(values["did_document"])
+        if role == "emissor_de_credenciais":
+            for service in document.get("service", []):
+                if isinstance(service, dict) and service.get("serviceEndpoint") == "ipfs://CID_METODOLOGIA":
                     service["serviceEndpoint"] = ctx.state.read().get("methodology_uri", "")
-                cid_from_uri(service.get("serviceEndpoint", ""))
     else:
-        verification_key(document, "keyAgreement")
+        document = build_did_document(ctx, role)
+    check_did_document(document, ctx.address(role), role)
+    if role in HOLDER_ROLES and ctx.has_encryption_key(role):
+        if verification_key(document, "keyAgreement")["key"] != bytes(ctx.encryption_key(role).public_key):
+            raise ValueError("A chave keyAgreement deve corresponder à chave de cifragem configurada no .env.")
     cid = ipfs(ctx).add_json(document)
+    identifier = document["id"]
     state = ctx.state.read().get("did_documents", {})
     state[role] = {"id": identifier, "cid": cid, "uri": "ipfs://" + cid}
     ctx.state.update(did_documents=state)
-    return {"did": identifier, "cid": cid, "uri": "ipfs://" + cid}
+    return {"did": identifier, "cid": cid, "uri": "ipfs://" + cid, "document": document}
 
 
 def did_set(ctx, role, values):
@@ -139,9 +228,7 @@ def resolve(ctx, account):
     except (ValueError, KeyError, UnicodeError) as exc:
         raise ValueError("O DID precisa de URI IPFS válida.") from exc
     document = ipfs(ctx).get_json(uri)
-    public_document(document)
-    if document.get("id") != did_id(account):
-        raise ValueError("O documento recuperado não corresponde ao DID consultado.")
+    check_did_document(document, account)
     return {"did": document["id"], "uri": uri, "document": document,
             "ledger_hash": result.get("ledger_hash"), "index": index}
 
@@ -171,17 +258,15 @@ def upload_methodology(ctx, role, values):
 def consult_issuer(ctx, role, values):
     account = values.get("issuer") or ctx.address("emissor_de_credenciais")
     result = resolve(ctx, account)
-    for service in result["document"].get("service", []):
-        if service.get("type") == "urn:pistis:service:methodology":
-            uri = service["serviceEndpoint"]
-            methodology = ipfs(ctx).get_json(uri)
-            public_document(methodology)
-            result["methodology"] = {"uri": uri, "document": methodology}
-            result["downloads"] = [save_download(ctx, role, account + ".did.json", result["document"]),
-                                   save_download(ctx, role, account + ".methodology.json", methodology)]
-            return result
-    raise ValueError("O DID do Emissor não referencia uma metodologia.")
+    uri = methodology_uri(result["document"])
+    methodology = ipfs(ctx).get_json(uri)
+    public_document(methodology)
+    result["methodology"] = {"uri": uri, "document": methodology}
+    result["downloads"] = [save_download(ctx, role, account + ".did.json", result["document"]),
+                           save_download(ctx, role, account + ".methodology.json", methodology)]
+    return result
 
 
-OPERATIONS = {"upload_did": upload_did, "did_set": did_set, "consult_did": consult_did,
-              "download_did": download_did, "upload_methodology": upload_methodology, "consult_issuer": consult_issuer}
+OPERATIONS = {"generate_did": generate_did, "upload_did": upload_did, "did_set": did_set,
+              "consult_did": consult_did, "download_did": download_did,
+              "upload_methodology": upload_methodology, "consult_issuer": consult_issuer}

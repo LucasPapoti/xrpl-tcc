@@ -8,7 +8,6 @@ from time import sleep
 
 import requests
 from dotenv import load_dotenv
-from xrpl.constants import CryptoAlgorithm
 from xrpl.core.binarycodec import encode, encode_for_signing
 from xrpl.core.keypairs import sign as sign_message
 from xrpl.wallet import Wallet
@@ -46,9 +45,8 @@ def logged_operation(role, operation):
 
 
 def wallet(role, seed=None):
-    return Wallet.from_seed(
-        seed or os.environ[ROLE_SEEDS[role]], algorithm=CryptoAlgorithm.SECP256K1,
-    )
+    # The seed encoding selects the algorithm: role accounts are Ed25519 (sEd...).
+    return Wallet.from_seed(seed or os.environ[ROLE_SEEDS[role]])
 
 
 def address(role):

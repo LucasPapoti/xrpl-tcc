@@ -1,6 +1,6 @@
 from threading import Lock
 
-from src.pistis.application.common import Context
+from src.pistis.application.common import PUBLIC_STATE_KEYS, ROLE_OF, Context, policy_pairs
 from src.pistis.application.loan_broker import operations as broker
 from src.pistis.application.depositante import operations as depositante
 from src.pistis.application.tomador import operations as tomador
@@ -9,7 +9,7 @@ from src.pistis.application import credentials, dids
 from src.pistis.infrastructure.config import settings
 from src.pistis.infrastructure.ledger import LedgerError
 from src.pistis.infrastructure.audit import capture_result, operation_log
-from src.pistis.infrastructure.storage.json_store import JsonLinesStore, JsonStore
+from src.pistis.infrastructure.storage.json_store import JsonLinesStore
 
 LOCK = Lock()
 ROLE_NAMES = {"loan-broker": "loan_broker", "depositante": "depositante", "tomador": "tomador", "emissor-de-credenciais": "emissor_de_credenciais"}
@@ -20,9 +20,10 @@ OPERATIONS = {
         "discard_proposal", "consult_vault", "consult_domain", "set_tomador_domain",
         "delete_loan_broker", "delete_vault", "delete_permissioned_domain",
         "consult_rules", "save_rules", "list_proposals", "accept_proposal",
+        "issue_challenge", "verify_presentation", "list_presentations",
     )},
     "depositante": {name: getattr(depositante, name) for name in ("request_credential", "pending_credentials", "active_credentials", "accept_credential", "deposit", "withdraw", "consult_vault")},
-    "tomador": {name: getattr(tomador, name) for name in ("request_credential", "pending_credentials", "active_credentials", "accept_credential", "sign_submit_loan", "prepare_loan", "list_proposals", "discard_proposal", "pay_loan", "consult_loan", "consult_vault", "delete_loan")},
+    "tomador": {name: getattr(tomador, name) for name in ("request_credential", "pending_credentials", "active_credentials", "accept_credential", "present_credential", "sign_submit_loan", "prepare_loan", "list_proposals", "discard_proposal", "pay_loan", "consult_loan", "consult_vault", "delete_loan")},
     "emissor-de-credenciais": {name: getattr(issuer, name) for name in ("list_requests", "consult_request", "download_vp", "issue_credential", "revoke_credential", "consult_credentials")},
 }
 
@@ -31,6 +32,9 @@ def execute(role, operation, values, ctx=None):
     if role not in OPERATIONS:
         raise ValueError("Papel desconhecido.")
     ctx = ctx or Context()
+    if ctx.service and ROLE_NAMES[role] != ctx.role:
+        raise ValueError(f"Este serviço é {ROLE_OF[ctx.role]} e não executa operações {ROLE_OF[ROLE_NAMES[role]]}; "
+                         "use o serviço desse papel.")
     if operation == "consult_logs":
         return _execute(role, operation, values, ctx)
     log_root = ctx.log_root
@@ -105,21 +109,27 @@ def public_context(ctx=None, role=None):
             accounts[slug] = ctx.address(role)
         except ValueError as exc:
             warnings.append(str(exc))
+    try:
+        broker = ctx.broker_public()
+    except (ValueError, OSError) as exc:
+        broker = {"state": {}, "rules": {}}
+        warnings.append(str(exc) if isinstance(exc, ValueError) else "Confira rules.json do Loan Broker.")
     policies = {}
     for role in ("depositante", "tomador"):
         try:
-            policies[role] = [{"issuer": account, "credential_type": kind} for account, kind in ctx.pairs(role)]
-        except (ValueError, KeyError, OSError):
+            policies[role] = [{"issuer": account, "credential_type": kind}
+                              for account, kind in policy_pairs(broker["rules"], role)]
+        except (ValueError, KeyError, TypeError):
             warnings.append(f"Confira rules.json para {role}.")
     state = ctx.state.read()
+    # In service mode the domains, Vault and LoanBroker come from the Loan Broker; own entries take precedence.
+    public = {**broker["state"], **{key: state[key] for key in PUBLIC_STATE_KEYS if key in state}}
     return {
-        "accounts": accounts, "state": {key: state[key] for key in (
-            "depositante_domain_id", "tomador_domain_id", "vault_id", "loan_broker_id", "loan_id",
-        ) if key in state}, "policies": policies,
-        "warnings": warnings, "rules": JsonStore(ctx.rules_file).read(),
+        "accounts": accounts, "state": public, "policies": policies,
+        "warnings": warnings, "rules": broker["rules"],
         "did_uris": {slug: state.get("did_documents", {}).get(role, {}).get("uri", "")
                      for slug, role in ROLE_NAMES.items()},
-        "endpoint": settings.JSON_RPC_URL,
+        "endpoint": settings.JSON_RPC_URL, "service_role": ctx.role,
         "account_identity": account_identity(ctx, requested_role, accounts[requested_role], state)
                             if requested_role in ROLE_NAMES and requested_role in accounts else None,
     }

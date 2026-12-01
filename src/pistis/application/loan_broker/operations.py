@@ -3,7 +3,7 @@
 import json
 
 from src.pistis.application.common import drops, policy_pairs, text_hex
-from src.pistis.application import proposals
+from src.pistis.application import presentations, proposals
 from src.pistis.application.credentials import snapshot
 from src.pistis.infrastructure.storage.json_store import JsonStore
 
@@ -79,6 +79,18 @@ def deposit_cover(ctx, values):
 
 def withdraw_cover(ctx, values):
     return cover(ctx, values, "LoanBrokerCoverWithdraw")
+
+
+def issue_challenge(ctx, values):
+    return presentations.issue_challenge(ctx, values)
+
+
+def verify_presentation(ctx, values):
+    return presentations.verify_presentation(ctx, values)
+
+
+def list_presentations(ctx, values):
+    return presentations.list_presentations(ctx, values)
 
 
 def prepare_loan(ctx, values):

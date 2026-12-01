@@ -20,6 +20,9 @@ todo.txt
 /data/proposals.jsonl
 /data/emissor_de_credenciais/pending.jsonl
 /tests/data/emissor_de_credenciais/pending.jsonl
+# Desafios, VPs recebidas e verificações do Loan Broker
+/data/loan_broker/*.jsonl
+/tests/data/loan_broker/*.jsonl
 /data/*/upload/
 /data/*/download/
 /tests/data/*/upload/
@@ -42,3 +45,6 @@ todo.txt
 # Implementação legado
 /verifier/
 /xrpl-module/
+
+# Segredos por serviço gerados por deploy/services/split-env.py
+/deploy/services/env/

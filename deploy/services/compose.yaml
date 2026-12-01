@@ -1,0 +1,100 @@
+name: pistis-services
+
+# Um serviço por papel, cada um só com a própria chave (env/<papel>.env, gerado por split-env.py)
+# e falando com o próprio nó da rede PoC. Interface publicada só em 127.0.0.1 do host;
+# a API entre serviços (porta 8090) fica restrita à rede Docker pistis-network_pistis.
+
+x-service: &service
+  image: pistis-services:local
+  pull_policy: never
+  restart: unless-stopped
+  networks: [pistis]
+  cpus: 0.3
+  mem_limit: 256m
+  read_only: true
+  tmpfs: [/tmp]
+  security_opt: ["no-new-privileges:true"]
+
+x-env: &env
+  PISTIS_BIND: 0.0.0.0
+  GUI_PORT: "8080"
+  PISTIS_PEER_PORT: "8090"
+  PISTIS_DATA_DIR: /data
+  STATE_FILE_PATH: /data/state.json
+  IPFS_API: http://ipfs:5001
+  PISTIS_IPFS_ALLOWED_HOSTS: ipfs
+  PISTIS_DID_NETWORK_ID: "777"
+  PISTIS_PEER_LOAN_BROKER_URL: http://loan-broker:8090
+  PISTIS_PEER_DEPOSITANTE_URL: http://depositante:8090
+  PISTIS_PEER_TOMADOR_URL: http://tomador:8090
+  PISTIS_PEER_EMISSOR_DE_CREDENCIAIS_URL: http://emissor-de-credenciais:8090
+
+services:
+  loan-broker:
+    <<: *service
+    # A imagem é construída uma vez, aqui, e reutilizada pelos outros três serviços.
+    build:
+      context: ../..
+      dockerfile: deploy/services/Dockerfile
+    container_name: pistis-svc-loan-broker
+    hostname: loan-broker
+    env_file: [env/loan_broker.env]
+    environment:
+      <<: *env
+      PISTIS_ROLE: loan_broker
+      PISTIS_JSON_RPC_URL: http://val-2:5005
+      LOAN_BROKER_RULES_PATH: /data/loan_broker/rules.json
+      PISTIS_ALLOWED_HOSTS: 127.0.0.1:8081,localhost:8081
+    ports: ["127.0.0.1:8081:8080"]
+    volumes: [loan-broker-data:/data]
+
+  depositante:
+    <<: *service
+    container_name: pistis-svc-depositante
+    hostname: depositante
+    env_file: [env/depositante.env]
+    environment:
+      <<: *env
+      PISTIS_ROLE: depositante
+      # O observador não valida; ele retransmite as transações submetidas aos validadores.
+      PISTIS_JSON_RPC_URL: http://obs:5005
+      PISTIS_ALLOWED_HOSTS: 127.0.0.1:8082,localhost:8082
+    ports: ["127.0.0.1:8082:8080"]
+    volumes: [depositante-data:/data]
+
+  tomador:
+    <<: *service
+    container_name: pistis-svc-tomador
+    hostname: tomador
+    env_file: [env/tomador.env]
+    environment:
+      <<: *env
+      PISTIS_ROLE: tomador
+      PISTIS_JSON_RPC_URL: http://val-1:5005
+      PISTIS_ALLOWED_HOSTS: 127.0.0.1:8083,localhost:8083
+    ports: ["127.0.0.1:8083:8080"]
+    volumes: [tomador-data:/data]
+
+  emissor-de-credenciais:
+    <<: *service
+    container_name: pistis-svc-emissor-de-credenciais
+    hostname: emissor-de-credenciais
+    env_file: [env/emissor_de_credenciais.env]
+    environment:
+      <<: *env
+      PISTIS_ROLE: emissor_de_credenciais
+      PISTIS_JSON_RPC_URL: http://val-3:5005
+      PISTIS_ALLOWED_HOSTS: 127.0.0.1:8084,localhost:8084
+    ports: ["127.0.0.1:8084:8080"]
+    volumes: [emissor-de-credenciais-data:/data]
+
+networks:
+  pistis:
+    external: true
+    name: pistis-network_pistis
+
+volumes:
+  loan-broker-data:
+  depositante-data:
+  tomador-data:
+  emissor-de-credenciais-data:

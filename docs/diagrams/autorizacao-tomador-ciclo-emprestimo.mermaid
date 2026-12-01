@@ -14,17 +14,17 @@ sequenceDiagram
     XRPL-->>APP: DomainID, BorrowerDomainID e pares aceitos
     APP-->>T: Regras de credenciamento do Vault
 
-    T->>APP: Solicitar Credencial (Emissor, tipo, VP com VCs de evidência mockadas)
-    APP->>APP: Salvar pedido local e anexo VP privado para o Emissor
-    E->>APP: Verificar Pedidos — consultar e baixar VP localmente
-    APP-->>E: Exibir VP e salvar cópia em data/emissor_de_credenciais/download
-    Note over E,APP: Verificação criptográfica da VP e análise de crédito fora do escopo
+    T->>APP: Solicitar Credencial (Emissor, tipo; VP opcional)
+    APP->>APP: Salvar pedido local para o Emissor
+    E->>APP: Verificar Pedidos — selecionar pedido
+    APP-->>E: Exibir pedido; VP anexada, se houver, salva em data/emissor_de_credenciais/download
+    Note over E,APP: Análise de crédito fora do escopo; avaliação fictícia informada na emissão
     E->>APP: Emitir credencial para o pedido selecionado
     APP->>XRPL: Consultar DID do Emissor e do Tomador
     XRPL-->>APP: URIs dos documentos DID
     APP->>IPFS: Obter documentos DID
-    IPFS-->>APP: Chaves públicas do Emissor e do Tomador
-    APP->>APP: Assinar VC de resultado e cifrar
+    IPFS-->>APP: assertionMethod do Emissor e keyAgreement X25519 do Tomador
+    APP->>APP: Assinar VC (eddsa-jcs-2022) e cifrar (sealed box X25519)
     APP->>IPFS: Publicar VC cifrada
     IPFS-->>APP: CID
     APP->>XRPL: CredentialCreate (Subject, CredentialType, URI = ipfs://CID)
@@ -41,6 +41,21 @@ sequenceDiagram
     IPFS-->>APP: VC de resultado cifrada
     APP-->>T: Salvar em data/tomador/download 
 
+    LB->>APP: Subscrição — gerar desafio para o Tomador
+    APP->>APP: Guardar challenge de uso único e validade curta
+    T->>APP: Apresentar Credencial
+    APP->>XRPL: Consultar Credential do Tomador e sua URI
+    APP->>IPFS: Recuperar envelope cifrado
+    APP->>APP: Decifrar VC com a chave X25519 do Tomador
+    APP->>APP: Montar VP (holder, VC) e assinar com authentication, challenge e domain
+    APP-->>LB: Entregar VP na caixa do Loan Broker
+    LB->>APP: Subscrição — verificar VP recebida
+    APP->>XRPL: Resolver DIDs do Tomador e do Emissor
+    APP->>IPFS: Documentos DID
+    APP->>APP: Verificar prova da VP, challenge (consumido), domain e prova da VC
+    APP->>XRPL: Consultar Credential aceita e BorrowerDomainID do Vault
+    APP->>APP: Registrar subscrição (classe, limite, prazo, hash da VP)
+    Note over LB,APP: Sem subscrição válida e recente, ou acima de limite/prazo, a proposta é recusada
     LB->>APP: Originação — criar proposta de <VALOR> XRP
     Note over LB,APP: <N> parcelas, intervalo de <DD:HH:MM> e <Juros(%)>
     APP->>APP: Preparar LoanSet e assinar pela conta do Loan Broker

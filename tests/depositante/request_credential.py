@@ -1,6 +1,6 @@
 from tests.utils.did import read_document, run
 
-VP_FILE = "tests/data/depositante/vp-depositante.test.json"
+VP_FILE = None  # Optional VP for the Issuer's assessment; not required for issuance.
 EMISSOR_DE_CREDENCIAIS_ADDRESS = None
 CREDENTIAL_TYPE = None
 
@@ -12,4 +12,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

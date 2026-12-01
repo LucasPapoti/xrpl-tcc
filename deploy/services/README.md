@@ -44,7 +44,8 @@ Sem `PISTIS_ROLE`, nada muda: um processo com todas as chaves e as trocas por ar
 | Emissor de Credenciais | `https://emissor-de-credenciais.76-13-164-141.sslip.io/poc-pistis/api/` |
 
 - `GET context?role=<papel>` e `POST <papel>/<operação>` (corpo JSON com valores em texto).
-- Toda chamada leva `Authorization: Bearer <PISTIS_API_TOKEN do papel>`; sem ele a resposta é 401.
+- A API é aberta: qualquer um com a URL opera a demo (XRP de teste, rede privada). Para exigir
+  `Authorization: Bearer <token do papel>`, gere os arquivos com `split-env.py --api-tokens`.
 - O navegador só é atendido a partir das origens de `PISTIS_CORS_ORIGINS`; chamadas sem `Origin` (curl) passam.
 - `GET /poc-pistis/health` responde sem token, para monitoramento.
 
@@ -89,9 +90,6 @@ sudo systemctl daemon-reload && sudo systemctl enable --now pistis-deploy.timer
 
 Acompanhar: `journalctl -u pistis-deploy -f`. Forçar agora: `sudo systemctl start pistis-deploy`.
 Fixar uma versão: `PISTIS_IMAGE_TAG=sha-<commit>` no `.env` de `deploy/services`.
-
-Para entregar o token de um papel a quem usa o front, leia-o na vps sem imprimir os outros valores:
-`grep ^PISTIS_API_TOKEN= ~/xrpl-tcc/deploy/services/env/tomador.env`.
 
 O estado de cada papel (estado, caixas, logs, downloads) fica no volume `/data` do serviço.
 `docker compose down` preserva os volumes; `down -v` os apaga.

@@ -3,8 +3,8 @@
 The interface lives in the pistis-frontend repository and calls this API from the browser:
 GET  /poc-pistis/api/context?role=<slug>
 POST /poc-pistis/api/<slug>/<operation>   (JSON object with string values)
-A role service (PISTIS_ROLE) requires `Authorization: Bearer <PISTIS_API_TOKEN>` and answers
-browsers only from the origins in PISTIS_CORS_ORIGINS.
+Browsers are answered only from the origins in PISTIS_CORS_ORIGINS. When PISTIS_API_TOKEN is set,
+every API call also requires `Authorization: Bearer <PISTIS_API_TOKEN>`; unset, the API is open.
 """
 
 import argparse
@@ -249,8 +249,6 @@ def main():
     parser = argparse.ArgumentParser(description="API HTTP Pistis.")
     parser.add_argument("--port", type=int, default=settings.API_PORT)
     args = parser.parse_args()
-    if settings.ROLE and not settings.API_TOKEN:
-        raise SystemExit("PISTIS_API_TOKEN é obrigatório em um serviço de papel (PISTIS_ROLE).")
     peer_server = None
     if settings.ROLE:
         if settings.ROLE == "loan_broker":
@@ -259,6 +257,7 @@ def main():
     with ThreadingHTTPServer((settings.BIND_HOST, args.port), PistisHandler) as server:
         print(f"API disponível em http://{settings.BIND_HOST}:{server.server_port}{API_PREFIX}", flush=True)
         print("Origens CORS aceitas: " + (", ".join(settings.CORS_ORIGINS) or "nenhuma"), flush=True)
+        print("Token de API: " + ("exigido" if settings.API_TOKEN else "não exigido (API aberta)"), flush=True)
         print("Ctrl+C para encerrar.", flush=True)
         try:
             server.serve_forever()

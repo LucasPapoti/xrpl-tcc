@@ -1,5 +1,6 @@
 #!/bin/sh
 # Atualiza os serviços Pistis na vps: compose do branch main e imagem :main do GHCR.
+# Uso, depois que o CI publicar a imagem: ssh vps ~/xrpl-tcc/deploy/services/deploy.sh
 # Idempotente: o `docker compose up -d` só recria um container quando a imagem ou a configuração mudou.
 set -eu
 

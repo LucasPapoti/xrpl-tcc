@@ -52,15 +52,23 @@ Sem `PISTIS_ROLE`, nada muda: um processo com todas as chaves e as trocas por ar
 O `sslip.io` resolve `<nome>.76-13-164-141.sslip.io` para `76.13.164.141`. Quando um papel mudar de
 máquina, só o nome muda.
 
-## Como a vps se atualiza
+## Atualizar a vps
 
 ```
-push no main ─▶ CI (.github/workflows/services-image.yml): testes + imagem no GHCR
-                    ghcr.io/brunolima2696/pistis-services:main
-vps, a cada 2 min ─▶ pistis-deploy.timer: git pull --ff-only + docker compose pull + up -d
+merge no main ─▶ CI (.github/workflows/services-image.yml): testes + imagem no GHCR
+                     ghcr.io/brunolima2696/pistis-services:main
+quem quiser publicar ─▶ deploy.sh na vps: git pull --ff-only + docker compose pull + up -d
 ```
 
-O CI não tem acesso à vps: é a vps que busca a imagem. Nenhum segredo vai para o GitHub.
+O deploy é manual: a demo só muda quando alguém roda o script. Espere o CI terminar e rode:
+
+```bash
+ssh vps ~/xrpl-tcc/deploy/services/deploy.sh
+```
+
+O script só recria os containers cuja imagem ou configuração mudou; sem mudança, não faz nada. O CI
+não tem acesso à vps e nenhum segredo vai para o GitHub. Para fixar uma versão, ponha
+`PISTIS_IMAGE_TAG=sha-<commit>` no `.env` de `deploy/services`.
 
 ## Instalar na vps (uma vez)
 
@@ -77,19 +85,17 @@ ssh vps 'git clone https://github.com/brunolima2696/xrpl-tcc.git ~/xrpl-tcc && m
 scp -p deploy/services/env/{loan_broker,depositante,tomador,emissor_de_credenciais}.env vps:~/xrpl-tcc/deploy/services/env/
 ssh vps 'printf "PISTIS_CORS_ORIGINS=https://<site>.netlify.app\n" > ~/xrpl-tcc/deploy/services/.env'
 
-# 4. Na vps: nginx, certificado e deploy automático (pede a senha do sudo)
+# 4. Na vps: nginx e certificado (pede a senha do sudo)
 cd ~/xrpl-tcc/deploy/services
 sudo cp nginx/pistis-limits.conf /etc/nginx/conf.d/
 sudo cp nginx/pistis-api.conf /etc/nginx/sites-available/pistis-api
 sudo ln -s /etc/nginx/sites-available/pistis-api /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 sudo certbot --nginx --redirect $(for r in loan-broker depositante tomador emissor-de-credenciais; do printf -- "-d %s.76-13-164-141.sslip.io " $r; done)
-sudo cp autodeploy/pistis-deploy.service autodeploy/pistis-deploy.timer /etc/systemd/system/
-sudo systemctl daemon-reload && sudo systemctl enable --now pistis-deploy.timer
-```
 
-Acompanhar: `journalctl -u pistis-deploy -f`. Forçar agora: `sudo systemctl start pistis-deploy`.
-Fixar uma versão: `PISTIS_IMAGE_TAG=sha-<commit>` no `.env` de `deploy/services`.
+# 5. Primeira subida
+~/xrpl-tcc/deploy/services/deploy.sh
+```
 
 O estado de cada papel (estado, caixas, logs, downloads) fica no volume `/data` do serviço.
 `docker compose down` preserva os volumes; `down -v` os apaga.

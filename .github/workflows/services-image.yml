@@ -1,7 +1,7 @@
 name: Imagem dos serviços
 
 # Publica ghcr.io/brunolima2696/pistis-services com as tags `main` e `sha-<commit>`.
-# A vps acompanha a tag `main` (deploy/services/autodeploy) e se atualiza sozinha.
+# A vps passa a usar a imagem nova quando alguém roda deploy/services/deploy.sh.
 on:
   push:
     branches: [main]

@@ -231,15 +231,17 @@ def standard_fixture(ctx, extra=()):
 
 # Empréstimo --------------------------------------------------------------
 
-def loan_proposal(ctx, fx, borrower="tomador", owner="loan_broker", vault_id=None, use_vault_id=None):
-    """LoanSet assinado pelo Loan Broker e contra-assinado pelo Tomador (ainda não submetido)."""
-    use_vault_id = ctx.network["pistis"] if use_vault_id is None else use_vault_id
+def loan_proposal(ctx, fx, borrower="tomador", owner="loan_broker", vault_id=None):
+    """LoanSet assinado pelo Loan Broker e contra-assinado pelo Tomador (ainda não submetido).
+
+    O LoanSet não leva VaultID: o Vault é o do Loan Broker. vault_id só existe para o cenário que
+    confirma que o campo é recusado."""
     tx = {"TransactionType": "LoanSet", "LoanBrokerID": fx["broker_id"], "Counterparty": ctx.addr(borrower),
           "PrincipalRequested": drops(ctx.network["xrp"]["principal"]), "PaymentTotal": 1,
           "PaymentInterval": ctx.network["payment_interval"], "GracePeriod": ctx.network["grace_period"],
           "InterestRate": 0}
-    if use_vault_id:
-        tx["VaultID"] = vault_id or fx["vault_id"]
+    if vault_id:
+        tx["VaultID"] = vault_id
     signed = ctx.ledger.sign(tx, ctx.w(owner))
     return ctx.ledger.sign_counterparty(signed, ctx.w(borrower))
 

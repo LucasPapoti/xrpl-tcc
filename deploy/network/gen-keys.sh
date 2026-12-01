@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
-# Gera as chaves dos validadores e escreve nodes-<perfil>/<nó>/{xrpld.cfg,validators.txt}.
-#   ./gen-keys.sh pistis     rede da PoC: 3 validadores + observador, com PistisLending
-#   ./gen-keys.sh baseline   linha de base: 3 validadores, sem PistisLending
+# Gera as chaves da linha de base (3 validadores na mesma máquina, sem PistisLending) e escreve
+# nodes-baseline/<nó>/{xrpld.cfg,validators.txt}.
+#   ./gen-keys.sh baseline
+# A rede da PoC tem um validador por máquina: ver validator-key.sh e render-config.sh.
 # O seed vai direto para o arquivo (permissão 600) e nunca é impresso.
 set -euo pipefail
 cd "$(dirname "$0")"
 
-PROFILE="${1:?uso: ./gen-keys.sh pistis|baseline}"
-IMAGE="${XRPLD_IMAGE:-ghcr.io/brunolima2696/xrpld@sha256:687a7c9fc389673fa996790d246c6aea5a314cbb4a390c13f96c54e44214ec3e}"
+PROFILE="${1:?uso: ./gen-keys.sh baseline}"
+IMAGE="${XRPLD_IMAGE:-ghcr.io/brunolima2696/xrpld@sha256:8a254dc584618fe74b79ba50bca1067269a5afc6ec7ec53ad7f730bf31a71e29}"
 case "$PROFILE" in
-  pistis)   NETWORK_ID=777; VALIDATORS=(val-1 val-2 val-3); OBSERVERS=(obs) ;;
   baseline) NETWORK_ID=778; VALIDATORS=(val-1 val-2 val-3); OBSERVERS=() ;;
   *) echo "perfil desconhecido: $PROFILE" >&2; exit 1 ;;
 esac

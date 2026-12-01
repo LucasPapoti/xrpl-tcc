@@ -1,0 +1,7 @@
+# Chaves públicas dos 5 validadores (UNL da rede 777), na ordem de hosts-pistis.txt.
+# Cada uma é gerada na própria máquina por ./validator-key.sh <nó>.
+n9M7zeHK19ErLgu5VUsx6s2BPXzvtmEcvcRwEtiddfmiiQMBKPuz
+n94syQ2LFvAjbBHqXGhUJGPVxdHQUBpctLp77BJRVH8WYbxqvJxx
+n9MVWyGfeK45DwNNMtYvMwzwU6KwXf6psDatKFpTMEyqbKg18HZw
+n9LXozfTRGu25Ga2UszhjF226FnJyP68HkQXtd7LDoa5z7FMg7cH
+n94Ehhsd17NNJgeGJhUaHaB4ycu2TteWeAiwcwLmvMBpN3qvF6b2

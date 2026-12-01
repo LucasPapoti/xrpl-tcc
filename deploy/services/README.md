@@ -7,10 +7,10 @@ navegador.
 
 | Serviço | `PISTIS_ROLE` | Nó (`PISTIS_JSON_RPC_URL`) | API no host | Recebe dos peers |
 |---|---|---|---|---|
-| `loan-broker` | `loan_broker` | `val-2:5005` | `127.0.0.1:8081` | estado público, desafios, VPs, propostas |
+| `loan-broker` | `loan_broker` | `val-1:5005` (validador da vps) | `127.0.0.1:8081` | estado público, desafios, VPs, propostas |
 | `depositante` | `depositante` | `obs:5005` (observador) | `127.0.0.1:8082` | — |
-| `tomador` | `tomador` | `val-1:5005` | `127.0.0.1:8083` | propostas e avisos de aceite/descarte |
-| `emissor-de-credenciais` | `emissor_de_credenciais` | `val-3:5005` | `127.0.0.1:8084` | pedidos de credencial |
+| `tomador` | `tomador` | `obs:5005` (observador) | `127.0.0.1:8083` | propostas e avisos de aceite/descarte |
+| `emissor-de-credenciais` | `emissor_de_credenciais` | `obs:5005` (observador) | `127.0.0.1:8084` | pedidos de credencial |
 
 Todos usam o IPFS `http://ipfs:5001` da rede Docker externa `pistis-network_pistis` (ver `../network`).
 

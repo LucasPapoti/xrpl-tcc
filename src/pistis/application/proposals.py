@@ -14,7 +14,7 @@ from src.pistis.infrastructure.audit import capture_identifiers
 from src.pistis.infrastructure.config import settings
 from src.xrpl.extensions.codec.pistis import register_pistis_fields
 
-PUBLIC_FIELDS = ("Account", "Counterparty", "VaultID", "LoanBrokerID", "PrincipalRequested",
+PUBLIC_FIELDS = ("Account", "Counterparty", "LoanBrokerID", "PrincipalRequested",
                  "PaymentTotal", "PaymentInterval", "InterestRate", "GracePeriod",
                  "LoanOriginationFee", "LoanServiceFee", "ClosePaymentFee", "Sequence", "Fee", "LastLedgerSequence")
 
@@ -54,7 +54,7 @@ def create_proposal(ctx, role, values):
     if counterparty != ctx.address(other):
         raise ValueError("A contraparte deve corresponder à conta configurada no .env.")
     terms = {
-        "TransactionType": "LoanSet", "VaultID": ctx.identifier(values, "vault_id"),
+        "TransactionType": "LoanSet",
         "LoanBrokerID": ctx.identifier(values, "loan_broker_id"), "Counterparty": counterparty,
         "PrincipalRequested": drops(values.get("principal") or "100"),
         "PaymentTotal": integer(values.get("payment_total") or "1", 1),

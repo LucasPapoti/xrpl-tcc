@@ -44,7 +44,7 @@ services:
     environment:
       <<: *env
       PISTIS_ROLE: loan_broker
-      PISTIS_JSON_RPC_URL: http://val-2:5005
+      PISTIS_JSON_RPC_URL: http://val-1:5005
       LOAN_BROKER_RULES_PATH: /data/loan_broker/rules.json
       PISTIS_ALLOWED_HOSTS: 127.0.0.1:8081,localhost:8081,loan-broker.${PISTIS_PUBLIC_DOMAIN:-76-13-164-141.sslip.io}
     ports: ["127.0.0.1:8081:8080"]
@@ -72,7 +72,7 @@ services:
     environment:
       <<: *env
       PISTIS_ROLE: tomador
-      PISTIS_JSON_RPC_URL: http://val-1:5005
+      PISTIS_JSON_RPC_URL: http://obs:5005
       PISTIS_ALLOWED_HOSTS: 127.0.0.1:8083,localhost:8083,tomador.${PISTIS_PUBLIC_DOMAIN:-76-13-164-141.sslip.io}
     ports: ["127.0.0.1:8083:8080"]
     volumes: [tomador-data:/data]
@@ -85,7 +85,7 @@ services:
     environment:
       <<: *env
       PISTIS_ROLE: emissor_de_credenciais
-      PISTIS_JSON_RPC_URL: http://val-3:5005
+      PISTIS_JSON_RPC_URL: http://obs:5005
       PISTIS_ALLOWED_HOSTS: 127.0.0.1:8084,localhost:8084,emissor-de-credenciais.${PISTIS_PUBLIC_DOMAIN:-76-13-164-141.sslip.io}
     ports: ["127.0.0.1:8084:8080"]
     volumes: [emissor-de-credenciais-data:/data]

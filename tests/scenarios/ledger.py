@@ -22,7 +22,11 @@ APPLIED_PREFIXES = ("tes", "tec", "ter")
 
 
 class RpcError(Exception):
-    pass
+    """Erro devolvido pelo nó; `detail` traz error_exception ou error_message, quando houver."""
+
+    def __init__(self, error, detail=None):
+        super().__init__(error)
+        self.detail = detail
 
 
 def register_network_fields(url):
@@ -63,7 +67,7 @@ class Ledger:
                     raise RpcError(f"falha de transporte em {self.url}: {exc}") from exc
                 sleep(2)
         if result.get("error"):
-            raise RpcError(result["error"])
+            raise RpcError(result["error"], result.get("error_exception") or result.get("error_message"))
         return result
 
     def entry(self, **params):

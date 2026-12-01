@@ -50,8 +50,10 @@ amendments = {
     "DID": "DB432C3A09D9D5DFC7859F39AE5FF767ABC59AED0A9FB441E83B814D8946C109",
     "PistisLending": "9A2A9E9A873B720E10EDD64A2677B5AE1C40CA7A72756A05DDC71463FD5C249C",
 }
+veto = ""
 if profile == "baseline":
-    amendments.pop("PistisLending")
+    # O fork vota DefaultYes no PistisLending: sem o veto, o gênese (--start) já nasce com ele ligado.
+    veto = f"\n[veto_amendments]\n{amendments.pop('PistisLending')} PistisLending\n"
 template = pathlib.Path("node.cfg.template").read_text()
 keys = {}
 for n in validators:
@@ -66,7 +68,7 @@ for n in nodes:
     validation = f"[validation_seed]\n{keys[n][1]}\n" if n in keys else "# observador: não valida\n"
     cfg = (template.replace("__PEERS__", peers).replace("__VALIDATION__", validation)
            .replace("__NETWORK_ID__", network_id)
-           .replace("__AMENDMENTS__", "\n".join(f"{h} {name}" for name, h in amendments.items())))
+           .replace("__AMENDMENTS__", "\n".join(f"{h} {name}" for name, h in amendments.items()))) + veto
     (out / n / "xrpld.cfg").write_text(cfg)
     (out / n / "validators.txt").write_text(validators_txt)
     print(f"{profile}/{n}: {keys[n][0] if n in keys else 'observador'}")   # só a chave pública

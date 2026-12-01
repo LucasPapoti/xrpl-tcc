@@ -1,4 +1,4 @@
-"""Cenários de rejeição C01-C10 (Quadro qua:cenarios-rejeicao do Cap. 5).
+"""Cenários de rejeição C01-C11 (Quadro qua:cenarios-rejeicao do Cap. 5).
 
 C01-C07 alteram o credenciamento do Tomador e rodam também na linha de base e na
 Devnet; ali, sem a extensão, o esperado é que o ledger aceite o LoanSet. Cada um é
@@ -10,8 +10,9 @@ na fase de investimento.
 from tests.scenarios.evidence import ScenarioAbort
 from tests.scenarios.fixtures import (
     TYPE_A, TYPE_B, TYPE_DEP, credential_delete, credentials_of, deposit_tx, domain_tx,
-    issue, originate, policy_check, standard_fixture, vault_tx, wait_close_time_after,
+    issue, loan_proposal, loans_of, originate, policy_check, standard_fixture, vault_tx, wait_close_time_after,
 )
+from tests.scenarios.ledger import RpcError
 from tests.scenarios.evidence import created
 
 NO_LEDGER_CHECK = "tesSUCCESS"
@@ -76,6 +77,12 @@ def examine_credential(ctx, fx, prep):
 
     outcome = originate(ctx, fx, before_submit=before_submit)
     ctx.obtained = outcome["code"]
+    if prep.get("wait_until") and ctx.network["pistis"]:
+        after = credentials_of(ctx, "tomador")
+        ctx.objects["credenciais_do_tomador_depois"] = after
+        ctx.check("o tecEXPIRED apagou a credencial expirada do ledger",
+                  outcome["code"] == "tecEXPIRED" and not any(c["credential_type"] == TYPE_B for c in after),
+                  {"antes": ctx.objects["credenciais_do_tomador_antes"], "depois": after})
     pistis_code = ctx.scenario["pistis_expected"]
     ctx.check("a verificação da política (espelho fora do ledger) recusaria o Tomador na submissão",
               ctx.objects["verificacao_aplicacao_na_submissao"] == pistis_code,
@@ -114,19 +121,26 @@ CREDENTIAL_SCENARIOS = [
 ]
 CREDENTIAL_SCENARIOS[3]["criterion"] = "Aplicação no momento do processamento."
 CREDENTIAL_SCENARIOS[6]["criterion"] = "Aplicação vinculante (políticas distintas)."
+CREDENTIAL_SCENARIOS[2]["description"] += " Na rede PoC, confere também que o tecEXPIRED apaga a credencial."
 
 
-# C08-C10: referências e configuração do Vault (só na rede PoC) -------------
+# C08-C11: referências e configuração do Vault (só na rede PoC) -------------
 
 def run_c08(ctx):
     fx = standard_fixture(ctx)
     issue(ctx, "emissor_1", "tomador", TYPE_B)
-    other = ctx.send("segundo Vault do mesmo Loan Broker",
-                     vault_tx(ctx, fx["depositor_domain"], fx["borrower_domain"]), "loan_broker")
-    other_vault = created(other["meta"], "Vault")[0]
-    ctx.objects["vault_alheio"] = other_vault
-    outcome = originate(ctx, fx, vault_id=other_vault)
-    ctx.obtained = outcome["code"]
+    # O LoanSet não tem mais VaultID: o Vault é sempre o do Loan Broker, sem referência a conferir.
+    # O nó recusa o campo ao ler a transação, antes de qualquer verificação: não há engine_result.
+    tx = loan_proposal(ctx, fx, vault_id=fx["vault_id"])
+    loans_before = loans_of(ctx, "tomador")
+    try:
+        engine, _ = ctx.ledger.submit(tx)
+        ctx.obtained = engine
+    except RpcError as exc:
+        ctx.obtained = str(exc)
+        ctx.objects["LoanSet com VaultID"] = {"erro": str(exc), "detalhe": exc.detail, "VaultID": tx["VaultID"]}
+        ctx.check("o nó aponta o VaultID como campo não permitido", "VaultID" in (exc.detail or ""), exc.detail)
+    ctx.check("nenhum Loan criado", loans_of(ctx, "tomador") == loans_before)
 
 
 def run_c09(ctx):
@@ -178,10 +192,24 @@ def run_c10(ctx):
     ctx.objects["vault_final"] = {"BorrowerDomainID": ctx.ledger.entry(index=fx["vault_id"]).get("BorrowerDomainID")}
 
 
+def run_c11(ctx):
+    fx = standard_fixture(ctx)
+    # Sem cotas nem Loan, nenhuma obrigação impede a troca: só a regra de remoção pode recusar.
+    available = ctx.ledger.entry(index=fx["vault_id"])["AssetsAvailable"]
+    ctx.send("depositante resgata todo o Vault", {"TransactionType": "VaultWithdraw", "VaultID": fx["vault_id"],
+                                                  "Amount": str(available)}, "depositante")
+    ctx.obtained = vault_set(ctx, "VaultSet remove BorrowerDomainID (valor zero)", fx, "0" * 64)
+    vault = ctx.ledger.entry(index=fx["vault_id"])
+    ctx.objects["vault_apos_tentativa"] = {"BorrowerDomainID": vault.get("BorrowerDomainID")}
+    ctx.check("o Vault continua com a política de Tomadores",
+              vault.get("BorrowerDomainID") == fx["borrower_domain"], vault.get("BorrowerDomainID"))
+
+
 REFERENCE_SCENARIOS = [
-    {"id": "C08", "condition": "O VaultID informado difere do associado ao Loan Broker.",
-     "criterion": "Aplicação vinculante (referências).", "expected": {"pistis": "tecNO_PERMISSION"},
-     "description": "LoanSet com VaultID de um segundo Vault do mesmo Loan Broker; Tomador com credencial válida.",
+    {"id": "C08", "condition": "O LoanSet informa VaultID.",
+     "criterion": "Aplicação vinculante (referências).", "expected": {"pistis": "invalidTransaction"},
+     "description": "LoanSet com o VaultID do próprio Loan Broker; o campo não existe mais e a transação é recusada "
+                    "antes do ledger. O Vault é sempre o associado ao Loan Broker.",
      "run": run_c08},
     {"id": "C09", "condition": "O domínio indicado por BorrowerDomainID foi excluído após a criação do Vault.",
      "criterion": "Aplicação vinculante (referências).", "expected": {"pistis": "tecOBJECT_NOT_FOUND"},
@@ -191,6 +219,10 @@ REFERENCE_SCENARIOS = [
      "criterion": "Estabilidade da política.", "expected": {"pistis": "tecHAS_OBLIGATIONS"},
      "description": "VaultSet com novo BorrowerDomainID enquanto há Loan ativo; complementos sem cotas e após LoanDelete.",
      "run": run_c10},
+    {"id": "C11", "condition": "Tenta-se remover BorrowerDomainID do Vault.",
+     "criterion": "Estabilidade da política.", "expected": {"pistis": "tecNO_PERMISSION"},
+     "description": "VaultSet com BorrowerDomainID zero num Vault sem cotas nem Loan; a política não pode ser retirada.",
+     "run": run_c11},
 ]
 
 
@@ -201,13 +233,12 @@ def run_base01(ctx):
     issue(ctx, "emissor_1", "tomador", TYPE_B)
     vault = ctx.send("VaultCreate com BorrowerDomainID",
                      vault_tx(ctx, fx["depositor_domain"], fx["borrower_domain"]), "loan_broker", expect=None)
-    loan = originate(ctx, fx, use_vault_id=True, label="LoanSet com VaultID")
-    ctx.obtained = f"VaultCreate {vault['code']}; LoanSet {loan['code']}"
+    ctx.obtained = f"VaultCreate {vault['code']}"
 
 
 BASELINE_SCENARIOS = [
-    {"id": "BASE01", "condition": "Campos da extensão (BorrowerDomainID, VaultID em LoanSet) sem PistisLending.",
-     "criterion": "Linha de base.", "expected": {"baseline": "VaultCreate temDISABLED; LoanSet temDISABLED"},
+    {"id": "BASE01", "condition": "Campo da extensão (BorrowerDomainID) sem PistisLending.",
+     "criterion": "Linha de base.", "expected": {"baseline": "VaultCreate temDISABLED"},
      "description": "Na rede sem PistisLending, os campos novos são recusados em preflight.",
      "run": run_base01},
 ]

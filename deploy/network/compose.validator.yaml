@@ -1,0 +1,35 @@
+name: pistis-validator
+
+# Um validador da rede da PoC (network_id 777) numa máquina sem os serviços.
+#   NODE=val-3 docker compose -f compose.validator.yaml up -d
+# A configuração vem de nodes-pistis/<nó>/ (render-config.sh). Porta de peer 51235 publicada e
+# restrita aos IPs da rede (firewall/); RPC só em 127.0.0.1:5005.
+
+services:
+  validator:
+    image: ${XRPLD_IMAGE:-ghcr.io/brunolima2696/xrpld@sha256:8a254dc584618fe74b79ba50bca1067269a5afc6ec7ec53ad7f730bf31a71e29}
+    restart: unless-stopped
+    # Primeira subida: XRPLD_BOOT=--start (ledger gênese). Depois: --load (padrão).
+    command: ["--conf=/etc/xrpld/xrpld.cfg", "${XRPLD_BOOT:---load}"]
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/xrpld", "--conf=/etc/xrpld/xrpld.cfg", "server_info"]
+      interval: 10s
+      timeout: 5s
+      retries: 30
+      start_period: 30s
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    container_name: pistis-${NODE:?defina NODE (ex. NODE=val-3)}
+    hostname: ${NODE}
+    cpus: 0.9
+    mem_limit: 900m
+    ports: ["127.0.0.1:5005:5005", "51235:51235"]
+    volumes:
+      - ./nodes-pistis/${NODE}:/etc/xrpld:ro
+      - data:/var/lib/xrpld
+      - logs:/var/log/xrpld
+
+volumes:
+  data:
+  logs:

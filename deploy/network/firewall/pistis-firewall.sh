@@ -5,7 +5,7 @@ set -eu
 
 CONF=/etc/pistis-firewall.conf
 IFACE=eth0                 # interface externa
-PORTS=51235:51237          # portas de peer publicadas (val-1, val-2, val-3)
+PORTS=51235                # porta de peer publicada pelo validador
 PEERS=""                   # IPs IPv4 permitidos, separados por espaço
 [ -r "$CONF" ] && . "$CONF"
 

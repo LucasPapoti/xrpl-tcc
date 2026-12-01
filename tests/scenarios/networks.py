@@ -3,8 +3,11 @@
 PISTIS = {
     "name": "pistis",
     "url": "http://127.0.0.1:5005",
+    # Um validador por máquina (deploy/network/hosts-pistis.txt), RPC por túnel SSH:
+    # val-1 e obs na vps (5005, 5035); val-2..val-5 nas VMs (5015, 5025, 5045, 5055).
     "nodes": {"val-1": "http://127.0.0.1:5005", "val-2": "http://127.0.0.1:5015",
-              "val-3": "http://127.0.0.1:5025", "obs": "http://127.0.0.1:5035"},
+              "val-3": "http://127.0.0.1:5025", "val-4": "http://127.0.0.1:5045",
+              "val-5": "http://127.0.0.1:5055", "obs": "http://127.0.0.1:5035"},
     "observer": "http://127.0.0.1:5035",
     "prefix": "53545800",
     "pistis": True,

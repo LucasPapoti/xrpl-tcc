@@ -1,45 +1,36 @@
 name: pistis-network
 
-# Rede da PoC: 3 validadores do fork xrpl-module (PistisLending), 1 observador e IPFS.
-# Isolada das redes públicas: network_id 777, peers fixos, porta de peer não publicada.
-# RPC publicado só em 127.0.0.1 do host: val-1 5005, val-2 5015, val-3 5025, obs 5035, IPFS 5001.
+# Rede da PoC (network_id 777): 5 validadores, um por máquina (hosts-pistis.txt), quórum 4.
+# Nesta máquina (vps): val-1, o observador obs (lido pelos serviços) e o IPFS.
+# Os outros validadores sobem com compose.validator.yaml na própria máquina.
+# Porta de peer 51235 publicada no host e restrita aos IPs da rede pelo firewall (firewall/).
+# RPC só em 127.0.0.1 do host: val-1 5005, obs 5035, IPFS 5001.
 
 x-node: &node
-  image: ${XRPLD_IMAGE:-ghcr.io/brunolima2696/xrpld@sha256:687a7c9fc389673fa996790d246c6aea5a314cbb4a390c13f96c54e44214ec3e}
+  image: ${XRPLD_IMAGE:-ghcr.io/brunolima2696/xrpld@sha256:8a254dc584618fe74b79ba50bca1067269a5afc6ec7ec53ad7f730bf31a71e29}
   restart: unless-stopped
   # Primeira subida: XRPLD_BOOT=--start (ledger gênese). Depois: --load (padrão).
   command: ["--conf=/etc/xrpld/xrpld.cfg", "${XRPLD_BOOT:---load}"]
-  cpus: 0.6
-  mem_limit: 1536m
-  networks: [pistis]
   healthcheck:
     test: ["CMD", "/usr/local/bin/xrpld", "--conf=/etc/xrpld/xrpld.cfg", "server_info"]
     interval: 10s
     timeout: 5s
     retries: 30
     start_period: 30s
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "3"}
+  cpus: 0.6
+  mem_limit: 1536m
+  networks: [pistis]
 
 services:
   val-1:
     <<: *node
     container_name: pistis-val-1
     hostname: val-1
-    ports: ["127.0.0.1:5005:5005"]
+    ports: ["127.0.0.1:5005:5005", "51235:51235"]
     volumes: [./nodes-pistis/val-1:/etc/xrpld:ro, val-1-data:/var/lib/xrpld, val-1-logs:/var/log/xrpld]
-
-  val-2:
-    <<: *node
-    container_name: pistis-val-2
-    hostname: val-2
-    ports: ["127.0.0.1:5015:5005"]
-    volumes: [./nodes-pistis/val-2:/etc/xrpld:ro, val-2-data:/var/lib/xrpld, val-2-logs:/var/log/xrpld]
-
-  val-3:
-    <<: *node
-    container_name: pistis-val-3
-    hostname: val-3
-    ports: ["127.0.0.1:5025:5005"]
-    volumes: [./nodes-pistis/val-3:/etc/xrpld:ro, val-3-data:/var/lib/xrpld, val-3-logs:/var/log/xrpld]
 
   obs:
     <<: *node
@@ -73,10 +64,6 @@ networks:
 volumes:
   val-1-data:
   val-1-logs:
-  val-2-data:
-  val-2-logs:
-  val-3-data:
-  val-3-logs:
   obs-data:
   obs-logs:
   ipfs-data:

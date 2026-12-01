@@ -13,11 +13,11 @@ sequenceDiagram
     XRPL-->>APP: DomainID, BorrowerDomainID e pares aceitos
     APP-->>D: Regras de credenciamento do Vault
 
-    D->>APP: Solicitar Credencial (Emissor, tipo; VP opcional)
+    D->>APP: Solicitar Credencial (Emissor, tipo#59; VP opcional)
     APP->>APP: Salvar pedido local para o Emissor
     E->>APP: Verificar Pedidos — selecionar pedido
-    APP-->>E: Exibir pedido; VP anexada, se houver, salva em data/emissor_de_credenciais/download
-    Note over E,APP: Análise de crédito fora do escopo; avaliação fictícia informada na emissão
+    APP-->>E: Exibir pedido#59; VP anexada, se houver, salva em data/emissor_de_credenciais/download
+    Note over E,APP: Análise de crédito fora do escopo#59; avaliação fictícia informada na emissão
     E->>APP: Emitir credencial para o pedido selecionado
     APP->>XRPL: Consultar DID do Emissor e do Depositante
     XRPL-->>APP: URIs dos documentos DID

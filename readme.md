@@ -237,7 +237,7 @@ A interface fica no repositório [pistis-frontend](https://github.com/brunolima2
 | Variável | Uso |
 |---|---|
 | `PISTIS_CORS_ORIGINS` | Origens do front aceitas pelo navegador (ex.: `http://localhost:5173`) |
-| `PISTIS_API_TOKEN` | Token exigido em `Authorization: Bearer`; opcional localmente, obrigatório em um serviço de papel |
+| `PISTIS_API_TOKEN` | Opcional: quando definido, a API exige `Authorization: Bearer <token>` |
 | `PISTIS_ALLOWED_HOSTS` | Hosts aceitos além de `127.0.0.1` e `localhost` na porta da API |
 
 A implantação na vps, com HTTPS e atualização automática a partir do `main`, está em [`deploy/services/README.md`](deploy/services/README.md).

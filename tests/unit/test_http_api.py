@@ -60,6 +60,10 @@ class HttpApiTest(unittest.TestCase):
         status, _, body = self.call("GET", "/poc-pistis/api/context?role=tomador", self.auth())
         self.assertEqual((status, json.loads(body)), (200, {"role": "tomador"}))
 
+    def test_open_without_token_setting(self):
+        with mock.patch.object(settings, "API_TOKEN", ""):
+            self.assertEqual(self.call("GET", "/poc-pistis/api/context?role=tomador")[0], 200)
+
     def test_cors_origin(self):
         status, headers, _ = self.call("GET", "/poc-pistis/api/context", self.auth(Origin=FRONT))
         self.assertEqual((status, headers.get("Access-Control-Allow-Origin")), (200, FRONT))

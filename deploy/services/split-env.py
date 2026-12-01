@@ -1,11 +1,12 @@
 """Gera deploy/services/env/<papel>.env a partir do .env do projeto, um arquivo por serviço.
 
 Cada arquivo leva só a seed (e a chave X25519, nos titulares) do próprio papel, os endereços
-públicos dos quatro papéis e o token compartilhado da API entre serviços. GENESIS_SEED e as
-chaves dos outros papéis nunca entram. Os arquivos são gravados com permissão 600 e nenhum
+públicos dos quatro papéis, o token compartilhado da API entre serviços e o token próprio da API
+do navegador (PISTIS_API_TOKEN, um por papel). GENESIS_SEED e as chaves dos outros papéis nunca entram.
+Tokens existentes são mantidos; --new-token e --new-api-tokens geram novos. Os arquivos são gravados com permissão 600 e nenhum
 valor é impresso: a saída lista apenas os nomes das variáveis de cada arquivo.
 
-Uso (da raiz do projeto): python deploy/services/split-env.py [--env .env] [--new-token]
+Uso (da raiz do projeto): python deploy/services/split-env.py [--env .env] [--new-token] [--new-api-tokens]
 """
 
 import argparse
@@ -26,6 +27,7 @@ ROLES = {  # papel: (prefixo no .env, variável da chave X25519 ou None)
     "emissor_de_credenciais": ("EMISSOR_DE_CREDENCIAIS", None),
 }
 TOKEN = "PISTIS_PEER_TOKEN"
+API_TOKEN = "PISTIS_API_TOKEN"
 
 
 def existing_token():
@@ -36,6 +38,11 @@ def existing_token():
             if token:
                 return token
     return None
+
+
+def existing_api_token(role):
+    path = OUTPUT_DIR / f"{role}.env"
+    return dotenv_values(path).get(API_TOKEN) if path.exists() else None
 
 
 def require(values, name):
@@ -57,6 +64,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--env", default=str(PROJECT_DIR / ".env"))
     parser.add_argument("--new-token", action="store_true", help="gera um novo PISTIS_PEER_TOKEN")
+    parser.add_argument("--new-api-tokens", action="store_true", help="gera novos PISTIS_API_TOKEN, um por papel")
     args = parser.parse_args()
     values = dotenv_values(args.env)
     addresses = []
@@ -67,7 +75,8 @@ def main():
         addresses.append((prefix + "_ADDRESS", address))
     token = (None if args.new_token else existing_token()) or secrets.token_urlsafe(32)
     for role, (prefix, encryption) in ROLES.items():
-        lines = [(TOKEN, token), *addresses, (prefix + "_SEED", values[prefix + "_SEED"])]
+        api_token = (None if args.new_api_tokens else existing_api_token(role)) or secrets.token_urlsafe(32)
+        lines = [(TOKEN, token), (API_TOKEN, api_token), *addresses, (prefix + "_SEED", values[prefix + "_SEED"])]
         if values.get(prefix + "_PUBLIC_KEY"):
             lines.append((prefix + "_PUBLIC_KEY", values[prefix + "_PUBLIC_KEY"]))
         if encryption:

@@ -5,6 +5,7 @@ from decimal import Decimal, InvalidOperation
 import re
 from uuid import UUID
 
+from src.pistis.application import methodology
 from src.pistis.application.common import integer, text_hex
 from src.pistis.application.credentials import account_credentials, describe_credential, snapshot
 from src.pistis.application.dids import (
@@ -38,18 +39,30 @@ def iso(timestamp):
     return datetime.fromtimestamp(timestamp, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
-def assessment(values, credential_type):
-    """Credit assessment informed by the Issuer (fictitious in the PoC; the analysis is out of scope)."""
+def assessment(values, credential_type, ceilings):
+    """Credit assessment informed by the Issuer (fictitious in the PoC; the analysis is out of scope).
+
+    The class comes from the CredentialType; limit and term default to the class ceilings of the
+    published methodology and cannot exceed them."""
     match = re.search(r"CREDIT-ELIG:([A-Z]):", credential_type)
-    risk_class = (values.get("risk_class") or (match.group(1) if match else "B")).strip()
-    if not re.fullmatch(r"[A-Z][A-Z0-9+-]{0,7}", risk_class):
-        raise ValueError("Classe de risco inválida: use uma letra maiúscula, como A, B ou C.")
+    if not match:
+        raise ValueError("O tipo de credencial do Tomador deve indicar a classe (PISTIS:CREDIT-ELIG:<classe>:v1).")
+    risk_class = match.group(1)
+    if (values.get("risk_class") or risk_class).strip() != risk_class:
+        raise ValueError(f"A classe de risco é a do tipo de credencial ({risk_class}).")
+    max_limit = Decimal(ceilings["limiteRecomendadoMaximo"]["value"])
+    max_term = int(ceilings["prazoMaximoDias"])
     try:
-        limit = Decimal(str(values.get("recommended_limit") or "500"))
+        limit = Decimal(str(values.get("recommended_limit") or max_limit))
         if not limit.is_finite() or limit <= 0 or limit != limit.quantize(Decimal("0.000001")):
             raise ValueError
     except (InvalidOperation, ValueError):
         raise ValueError("Limite recomendado inválido: informe um valor positivo em XRP, até seis casas.") from None
+    if limit > max_limit:
+        raise ValueError(f"O limite excede o teto da classe {risk_class} ({max_limit} XRP) na metodologia.")
+    term = integer(values.get("max_term_days") or str(max_term), 1)
+    if term > max_term:
+        raise ValueError(f"O prazo excede o máximo da classe {risk_class} ({max_term} dias) na metodologia.")
     assessed = values.get("assessment_date") or date.today().isoformat()
     try:
         date.fromisoformat(assessed)
@@ -57,11 +70,11 @@ def assessment(values, credential_type):
         raise ValueError("Data da avaliação inválida: use AAAA-MM-DD.") from None
     return {"riskClass": risk_class,
             "recommendedLimit": {"value": format(limit.normalize(), "f"), "currency": "XRP"},
-            "maxTermDays": integer(values.get("max_term_days") or "360", 1),
+            "maxTermDays": term,
             "assessmentDate": assessed}
 
 
-def build_vc(request, issuer_did, holder_did, expiration, values):
+def build_vc(request, issuer_did, holder_did, expiration, values, rules):
     vc = {"@context": list(VC_CONTEXT), "id": "urn:uuid:" + str(UUID(request["id"])),
           "issuer": issuer_did["id"], "validFrom": iso(datetime.now(timezone.utc).timestamp())}
     if expiration is not None:
@@ -71,8 +84,10 @@ def build_vc(request, issuer_did, holder_did, expiration, values):
         if expiration is None:
             raise ValueError("A VC de crédito exige validUntil: informe a expiração da Credential.")
         vc["type"] = ["VerifiableCredential", "PistisCreditEligibilityCredential"]
-        subject.update(assessment(values, request["credential_type"]))
+        subject.update(assessment(values, request["credential_type"], rules["parametros"]))
         subject["methodology"] = methodology_uri(issuer_did)
+        if rules.get("uri"):
+            subject["rules"] = rules["uri"]
     else:
         vc["type"] = ["VerifiableCredential", "PistisDepositorCredential"]
     vc["credentialSubject"] = subject
@@ -83,10 +98,14 @@ def issue_credential(ctx, values):
     request = next((r for r in ctx.requests.read() if r["id"] == values.get("request_id")), None)
     if request is None or request["status"] != "pending" or request["issuer"] != ctx.address("emissor_de_credenciais"):
         raise ValueError("Selecione um pedido pendente para este Emissor.")
-    expiration = integer(values["expiration"]) if values.get("expiration") else None
-    if expiration is not None and expiration > 0xFFFFFFFF:
-        raise ValueError("Expiração excede o limite do XRPL.")
+    rules = methodology.parameters(ctx, request["credential_type"])
     issuance = request.get("issuance")
+    if issuance and not values.get("expiration"):
+        expiration = issuance["expiration"]   # retry of a prepared VC keeps its expiration
+    else:
+        expiration = methodology.expiration(values.get("expiration"), rules["parametros"]["validadeDias"])
+    if expiration > 0xFFFFFFFF:
+        raise ValueError("Expiração excede o limite do XRPL.")
     if issuance and issuance["expiration"] != expiration:
         raise ValueError("Este pedido já possui VC preparada com outra expiração.")
     if not issuance:
@@ -94,17 +113,17 @@ def issue_credential(ctx, values):
         holder_did = resolve(ctx, request["subject"])["document"]
         recipient = verification_key(holder_did, "keyAgreement")
         assertion = verification_key(issuer_did, "assertionMethod")
-        vc = build_vc(request, issuer_did, holder_did, expiration, values)
+        vc = build_vc(request, issuer_did, holder_did, expiration, values, rules)
         vc = sign_document(vc, ctx.wallet("emissor_de_credenciais"), assertion["id"], "assertionMethod")
         envelope = encrypt_vc(vc, recipient["key"], recipient["id"])
         cid = ipfs(ctx).add_json(envelope)
         issuance = {"cid": cid, "uri": "ipfs://" + cid, "expiration": expiration, "vc_id": vc["id"]}
         ctx.requests.change(request["id"], issuance=issuance)
     result = credential(ctx, {"subject_role": request["subject_role"], "subject_address": request["subject"],
-                             "credential_type": request["credential_type"], "expiration": values.get("expiration", ""),
+                             "credential_type": request["credential_type"], "expiration": str(expiration),
                              "uri": issuance["uri"]}, "CredentialCreate")
     ctx.requests.change(request["id"], status="issued", hash=result["hash"])
-    return {**result, "vc_uri": issuance["uri"], "vc_id": issuance.get("vc_id")}
+    return {**result, "vc_uri": issuance["uri"], "vc_id": issuance.get("vc_id"), "expiration": expiration}
 
 
 def selected_request(ctx, values):

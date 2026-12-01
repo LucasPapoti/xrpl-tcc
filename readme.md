@@ -262,7 +262,7 @@ source .venv/Scripts/activate
 source .venv/bin/activate
 ```
 
-Após o funding, publique e registre os documentos. Os scripts `upload_did` geram o DID a partir da conta (`DID_FILE = None`); o do Emissor referencia a metodologia publicada antes:
+Após o funding, publique e registre os documentos. Os scripts `upload_did` geram o DID a partir da conta (`DID_FILE = None`); o do Emissor referencia a metodologia publicada antes. A publicação sobe primeiro as regras de emissão de cada tipo (`data/emissor_de_credenciais/regras/`) e grava os CIDs delas no catálogo; o DID aponta para o catálogo:
 
 ```bash
 python -m tests.emissor_de_credenciais.upload_methodology
@@ -294,7 +294,7 @@ python -m tests.tomador.request_credential
 python -m tests.emissor_de_credenciais.list_requests
 ```
 
-Em `tests/emissor_de_credenciais/issue_credential.py`, defina `ROLE = "depositante"` (ou informe `REQUEST_ID`). A expiração padrão é de 180 dias; a avaliação fictícia do Tomador fica em `RISK_CLASS`, `RECOMMENDED_LIMIT`, `MAX_TERM_DAYS` e `ASSESSMENT_DATE`:
+Em `tests/emissor_de_credenciais/issue_credential.py`, defina `ROLE = "depositante"` (ou informe `REQUEST_ID`). A expiração, o limite recomendado e o prazo máximo valem, por padrão, os tetos do tipo na metodologia publicada (classe A: 1.000 XRP, 360 dias, validade de 90 dias; B: 500 XRP, 180 dias, 60 dias; C: 100 XRP, 90 dias, 30 dias; Depositante: validade de 180 dias) e não podem excedê-los. A classe de risco é sempre a do `CredentialType`:
 
 ```bash
 python -m tests.emissor_de_credenciais.issue_credential

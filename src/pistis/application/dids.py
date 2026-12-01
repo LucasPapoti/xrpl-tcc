@@ -7,6 +7,7 @@ import re
 from xrpl.core.addresscodec import decode_classic_address, is_valid_classic_address
 from xrpl.core.keypairs import derive_classic_address
 
+from src.pistis.application import methodology
 from src.pistis.infrastructure.config import settings
 from src.pistis.infrastructure.document_crypto import (
     ED25519_PUB, X25519_PUB, from_multikey, multikey, xrpl_public_key,
@@ -246,13 +247,15 @@ def download_did(ctx, role, values):
 
 
 def upload_methodology(ctx, role, values):
+    """Publish the rules of each type and the catalog that points to them. No file: the project's catalog."""
     if role != "emissor_de_credenciais":
         raise ValueError("A metodologia é publicada pelo Emissor.")
-    document = document_json(values.get("methodology_document", ""))
+    content = values.get("methodology_document") or methodology.CATALOG_FILE.read_text(encoding="utf-8")
+    document = document_json(content)
     public_document(document)
-    cid = ipfs(ctx).add_json(document)
-    ctx.state.update(methodology_uri="ipfs://" + cid)
-    return {"cid": cid, "uri": "ipfs://" + cid}
+    cid, rules = methodology.publish(ipfs(ctx), document)
+    ctx.state.update(methodology_uri="ipfs://" + cid, methodology_rules=rules)
+    return {"cid": cid, "uri": "ipfs://" + cid, "rules": {kind: item["uri"] for kind, item in rules.items()}}
 
 
 def consult_issuer(ctx, role, values):

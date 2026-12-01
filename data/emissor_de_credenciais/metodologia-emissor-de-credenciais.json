@@ -1,7 +1,10 @@
 {
   "nome": "Metodologia de emissão de credenciais Pistis",
   "versao": "v1",
-  "descricao": "Catálogo de tipos emitidos por papel. Cada CID referencia o descritor específico das regras de emissão. Os critérios são ilustrativos na PoC; a análise de crédito permanece fora do escopo.",
+  "emissor": {
+    "nome": "Emissor de Credenciais Pistis (PoC)"
+  },
+  "descricao": "Catálogo de tipos emitidos por papel. Cada CID referencia as regras de emissão do tipo (regras/*.json): critérios, evidências, verificação, parâmetros, conteúdo da VC, privacidade, revogação e renovação. Os critérios são ilustrativos na PoC; a análise de crédito permanece fora do escopo.",
   "roles": [
     {
       "role": "depositante",

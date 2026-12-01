@@ -1,0 +1,53 @@
+{
+  "credentialType": "PISTIS:CREDIT-ELIG:C:v1",
+  "versao": "v1",
+  "papel": "tomador",
+  "titulo": "Elegibilidade de crédito — classe C",
+  "aviso": "Critérios ilustrativos da PoC Pistis. Os indicadores e limites não derivam de modelo de crédito calibrado; a análise de crédito em si está fora do escopo do trabalho. O que a PoC demonstra é que o critério é público, versionado e verificável a partir do DID do Emissor.",
+  "finalidade": "Atestar que o Tomador atende aos critérios da classe para tomar crédito sem colateral em Vaults cuja política de Tomadores aceite este tipo.",
+  "perfil": "Instituição em consolidação, de risco mais alto.",
+  "criterios": [
+    "Pelo menos 1 ano de operação.",
+    "Demonstrações financeiras do último exercício, auditadas ou com revisão limitada.",
+    "Dívida líquida / EBITDA menor ou igual a 4,0.",
+    "EBITDA / despesa financeira maior ou igual a 1,5.",
+    "Nenhum atraso superior a 90 dias e nenhuma renegociação nos últimos 12 meses."
+  ],
+  "parametros": {
+    "limiteRecomendadoMaximo": {
+      "value": "100",
+      "currency": "XRP"
+    },
+    "prazoMaximoDias": 90,
+    "validadeDias": 30
+  },
+  "evidencias": [
+    "Comprovante de constituição e de representação legal da instituição (contrato ou estatuto social e ata de eleição).",
+    "Demonstrações financeiras dos exercícios exigidos pela classe, com relatório do auditor quando indicado.",
+    "Relatório de endividamento e de histórico de pagamentos dos últimos 24 meses (por exemplo, extrato de birô de crédito).",
+    "Declaração de ausência de pedido de recuperação judicial ou extrajudicial e de falência.",
+    "DID do Tomador registrado no XRP Ledger, com a chave de cifragem (keyAgreement) usada para receber a VC."
+  ],
+  "verificacao": [
+    "Conferir que o pedido foi feito pela conta controladora do DID do Tomador (assinatura da VP anexada ao pedido, quando houver).",
+    "Calcular os indicadores da classe a partir das demonstrações financeiras: dívida líquida / EBITDA e EBITDA / despesa financeira.",
+    "Conferir o histórico de pagamentos e a ausência de eventos de insolvência.",
+    "Enquadrar na classe mais alta cujos critérios forem todos atendidos; se nenhuma for atendida, recusar o pedido."
+  ],
+  "conteudoDaVC": [
+    "credentialSubject.id: DID do Tomador",
+    "credentialSubject.riskClass: classe atribuída (A, B ou C)",
+    "credentialSubject.recommendedLimit: limite recomendado em XRP, até o teto da classe",
+    "credentialSubject.maxTermDays: prazo máximo em dias, até o teto da classe",
+    "validUntil: fim da validade, igual à expiração da Credential no ledger"
+  ],
+  "privacidade": "Os documentos e os indicadores calculados ficam com o Emissor e nunca são publicados. A VC traz só o resultado (classe, limite e prazo), é assinada com eddsa-jcs-2022 e cifrada para a chave X25519 do Tomador antes de ir para o IPFS. No ledger fica apenas a Credential, com Emissor, tipo, expiração e o URI da VC cifrada.",
+  "revogacao": [
+    "Atraso superior a 30 dias em qualquer empréstimo originado com esta credencial.",
+    "Pedido de recuperação judicial ou extrajudicial, ou de falência.",
+    "Descumprimento de indicador da classe apurado em demonstração financeira posterior à emissão.",
+    "Informação falsa ou omitida no pedido.",
+    "A revogação é feita com CredentialDelete: a partir do ledger seguinte, nenhum LoanSet com esta credencial é aceito."
+  ],
+  "renovacao": "A credencial expira; não há renovação automática. O Tomador faz novo pedido com demonstrações atualizadas, e a classe pode subir ou descer. Com a extensão PistisLending, a credencial expirada é apagada do ledger na primeira tentativa de uso."
+}

@@ -1,22 +1,16 @@
-from tests.utils.common import address, send, text_hex, wallet, logged_operation
-from tests.utils.rules import default_credential_type
+from tests.utils.did import run
 
-SEED = None
-ROLE = "tomador"
+VC_ID = None  # urn:uuid:... from consult_credentials; None selects by ROLE, CREDENTIAL_TYPE and SUBJECT_ADDRESS.
+ROLE = "tomador"  # "depositante" or "tomador".
 SUBJECT_ADDRESS = None
 CREDENTIAL_TYPE = None
 
 
-@logged_operation("emissor_de_credenciais", "revoke_credential")
 def main():
-    credential_type = CREDENTIAL_TYPE or default_credential_type(
-        ROLE, wallet("emissor_de_credenciais", SEED).address,
-    )
-    send({
-        "TransactionType": "CredentialDelete",
-        "Subject": SUBJECT_ADDRESS or address(ROLE),
-        "CredentialType": text_hex(credential_type),
-    }, "emissor_de_credenciais", SEED)
+    # Sets the VC's bit in the status list and updates the DID; the Verificador's sync_attestations deletes
+    # the Credential on the ledger.
+    run("emissor_de_credenciais", "revoke_credential", {"vc_id": VC_ID or "", "subject_role": ROLE,
+        "subject_address": SUBJECT_ADDRESS or "", "credential_type": CREDENTIAL_TYPE or ""})
 
 
 if __name__ == "__main__":

@@ -2,12 +2,13 @@ sequenceDiagram
     autonumber
     participant T as Tomador
     participant E as Emissor de Credenciais
+    participant V as Verificador
     participant LB as Loan Broker
     participant APP as Aplicação Pistis
     participant IPFS as IPFS local
     participant XRPL as XRP Ledger local
 
-    Note over T,XRPL: Vault com BorrowerDomainID, cobertura e liquidez disponíveis
+    Note over T,XRPL: Vault com BorrowerDomainID (emissor on-chain = Verificador), cobertura e liquidez disponíveis
     Note over T,IPFS: Identidade configurada conforme a configuração de identidade
     T->>APP: Consultar Vault — informar VaultID
     APP->>XRPL: Consultar Vault e domínios associados
@@ -15,46 +16,61 @@ sequenceDiagram
     APP-->>T: Regras de credenciamento do Vault
 
     T->>APP: Solicitar Credencial (Emissor, tipo#59; VP opcional)
-    APP->>APP: Salvar pedido local para o Emissor
+    APP->>APP: Conferir o par (Emissor, tipo) na política do Verificador e salvar pedido para o Emissor
     E->>APP: Verificar Pedidos — selecionar pedido
     APP-->>E: Exibir pedido#59; VP anexada, se houver, salva em data/emissor_de_credenciais/download
-    Note over E,APP: Análise de crédito fora do escopo#59; avaliação fictícia informada na emissão
-    E->>APP: Emitir credencial para o pedido selecionado
+    Note over E,APP: Análise de crédito fora do escopo#59; classe, limite e prazo limitados aos tetos da metodologia
+    E->>APP: Emitir VC para o pedido selecionado
     APP->>XRPL: Consultar DID do Emissor e do Tomador
     XRPL-->>APP: URIs dos documentos DID
     APP->>IPFS: Obter documentos DID
     IPFS-->>APP: assertionMethod do Emissor e keyAgreement X25519 do Tomador
+    APP->>APP: Reservar índice na lista de status e incluir credentialStatus na VC
     APP->>APP: Assinar VC (eddsa-jcs-2022) e cifrar (sealed box X25519)
     APP->>IPFS: Publicar VC cifrada
     IPFS-->>APP: CID
-    APP->>XRPL: CredentialCreate (Subject, CredentialType, URI = ipfs://CID)
-    XRPL-->>APP: Credencial emitida
-    Note over APP: Pedido marcado como issued após sucesso
-    T->>APP: Credenciais Pendentes — selecionar e aceitar
-    APP->>XRPL: CredentialAccept pelo Tomador
-    XRPL-->>APP: Credencial aceita
+    APP->>APP: Entregar a VC ao Tomador (data/tomador/vcs.jsonl)#59; sem transação no ledger
+    opt Reemissão (ex.: rebaixamento) para o mesmo titular e tipo
+        APP->>APP: Ligar o bit da VC anterior na lista de status
+        APP->>IPFS: Publicar nova lista e novo documento DID do Emissor
+        APP->>XRPL: DIDSet do Emissor (URI do novo DID)
+    end
 
-    T->>APP: Verificar Credenciais — selecionar e baixar VC cifrada
-    APP->>XRPL: Consultar Credential do Tomador e sua URI
-    XRPL-->>APP: URI do envelope cifrado
-    APP->>IPFS: Recuperar envelope cifrado
-    IPFS-->>APP: VC de resultado cifrada
-    APP-->>T: Salvar em data/tomador/download 
+    T->>APP: Credenciais — solicitar atestação (VC escolhida)
+    APP->>APP: Desafio do Verificador para o Tomador
+    APP->>IPFS: Recuperar envelope cifrado da VC
+    APP->>APP: Decifrar VC e montar VP assinada (authentication, challenge e domain do Verificador)
+    APP-->>V: Entregar VP na caixa do Verificador
+    V->>APP: Atestação — verificar e atestar VP recebida
+    APP->>XRPL: Resolver DIDs do Tomador e do Emissor
+    APP->>IPFS: Documentos DID, lista de status e metodologia do Emissor
+    APP->>APP: Verificar VP, challenge (consumido), prova da VC, validade e bit de revogação
+    APP->>APP: Conferir política do Verificador e limite/prazo contra os tetos da metodologia
+    APP->>IPFS: Publicar recibo de atestação (vc.id, digest da VC) assinado pelo Verificador
+    alt Já existe Credential do Verificador para outra VC do mesmo titular e tipo
+        APP->>XRPL: CredentialDelete pelo Verificador
+    end
+    APP->>XRPL: CredentialCreate pelo Verificador (URI = ipfs://recibo, Expiration = validUntil)
+    XRPL-->>APP: Credencial emitida
+    T->>APP: Credenciais Pendentes — selecionar e aceitar
+    APP->>XRPL: CredentialAccept pelo Tomador (Issuer = Verificador)
+    XRPL-->>APP: Credencial aceita
 
     LB->>APP: Subscrição — gerar desafio para o Tomador
     APP->>APP: Guardar challenge de uso único e validade curta
-    T->>APP: Apresentar Credencial
-    APP->>XRPL: Consultar Credential do Tomador e sua URI
-    APP->>IPFS: Recuperar envelope cifrado
+    T->>APP: Apresentar Credencial (VC escolhida)
+    APP->>IPFS: Recuperar envelope cifrado (URI do registro do Tomador)
     APP->>APP: Decifrar VC com a chave X25519 do Tomador
-    APP->>APP: Montar VP (holder, VC) e assinar com authentication, challenge e domain
+    APP->>APP: Montar VP (holder, VC) e assinar com authentication, challenge e domain do Loan Broker
     APP-->>LB: Entregar VP na caixa do Loan Broker
     LB->>APP: Subscrição — verificar VP recebida
     APP->>XRPL: Resolver DIDs do Tomador e do Emissor
-    APP->>IPFS: Documentos DID
-    APP->>APP: Verificar prova da VP, challenge (consumido), domain e prova da VC
-    APP->>XRPL: Consultar Credential aceita e BorrowerDomainID do Vault
-    APP->>APP: Registrar subscrição (classe, limite, prazo, hash da VP)
+    APP->>IPFS: Documentos DID e lista de status do Emissor
+    APP->>APP: Verificar prova da VP, challenge (consumido), domain, prova da VC e bit de revogação
+    APP->>XRPL: Consultar BorrowerDomainID do Vault e Credential aceita do Verificador
+    APP->>IPFS: Recuperar recibo apontado pela URI da Credential
+    APP->>APP: Conferir prova do Verificador e se o recibo atesta esta VC (vc.id e digest)
+    APP->>APP: Registrar subscrição (Emissor, Verificador, classe, limite, prazo, hash da VP)
     Note over LB,APP: Sem subscrição válida e recente, ou acima de limite/prazo, a proposta é recusada
     LB->>APP: Originação — criar proposta de <VALOR> XRP
     Note over LB,APP: <N> parcelas, intervalo de <DD:HH:MM> e <Juros(%)>
@@ -63,10 +79,10 @@ sequenceDiagram
     APP-->>LB: Proposta preparada
     T->>APP: Originação — consultar, revisar e aceitar proposta
     APP->>APP: Acrescentar assinatura do Tomador
-    APP->>XRPL: Submeter LoanSet completo (VaultID, LoanBrokerID, termos)
+    APP->>XRPL: Submeter LoanSet completo (LoanBrokerID, termos)
     XRPL->>XRPL: Verificar assinaturas, referências e credenciamento pelo BorrowerDomainID
-    Note over XRPL: Validar Credential aceita e não expirada
-    XRPL->>XRPL: Criar Loan com CredentialIssuer e CredentialType
+    Note over XRPL: Validar Credential do Verificador aceita e não expirada
+    XRPL->>XRPL: Criar Loan com CredentialIssuer (Verificador) e CredentialType
     XRPL-->>APP: LoanID e liberação de <VALOR> XRP ao Tomador
     T->>APP: Consultar Empréstimo — conferir Loan e credenciamento
     APP->>XRPL: Consultar Loan
@@ -87,3 +103,15 @@ sequenceDiagram
     T->>APP: Encerramento — excluir Loan quitado
     APP->>XRPL: LoanDelete (LoanID)
     XRPL-->>APP: Objeto Loan excluído
+
+    opt Revogação da VC
+        E->>APP: Revogar VC emitida
+        APP->>APP: Ligar o bit da VC na lista de status
+        APP->>IPFS: Publicar nova lista e novo documento DID do Emissor
+        APP->>XRPL: DIDSet do Emissor
+        V->>APP: Atestação — sincronizar atestações
+        APP->>XRPL: Resolver DID do Emissor
+        APP->>IPFS: Lista de status atual
+        APP->>XRPL: CredentialDelete pelo Verificador (VC revogada ou expirada)
+        Note over XRPL: Sem a Credential, o ledger recusa novos LoanSet do Tomador (tecNO_PERMISSION)#59; empréstimos em curso não mudam
+    end

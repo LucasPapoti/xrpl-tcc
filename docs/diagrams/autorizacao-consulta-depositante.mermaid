@@ -2,11 +2,12 @@ sequenceDiagram
     autonumber
     participant D as Depositante
     participant E as Emissor de Credenciais
+    participant V as Verificador
     participant APP as Aplicação Pistis
     participant IPFS as IPFS local
     participant XRPL as XRP Ledger local
 
-    Note over D,XRPL: Vault privado e domínio do Depositante configurados
+    Note over D,XRPL: Vault privado e domínio do Depositante (emissor on-chain = Verificador) configurados
     Note over D,IPFS: Identidade configurada conforme a configuração de identidade
     D->>APP: Consultar Vault — informar VaultID
     APP->>XRPL: Consultar Vault e domínios associados
@@ -14,35 +15,49 @@ sequenceDiagram
     APP-->>D: Regras de credenciamento do Vault
 
     D->>APP: Solicitar Credencial (Emissor, tipo#59; VP opcional)
-    APP->>APP: Salvar pedido local para o Emissor
+    APP->>APP: Conferir o par (Emissor, tipo) na política do Verificador e salvar pedido para o Emissor
     E->>APP: Verificar Pedidos — selecionar pedido
     APP-->>E: Exibir pedido#59; VP anexada, se houver, salva em data/emissor_de_credenciais/download
-    Note over E,APP: Análise de crédito fora do escopo#59; avaliação fictícia informada na emissão
-    E->>APP: Emitir credencial para o pedido selecionado
+    Note over E,APP: Análise fora do escopo#59; avaliação fictícia informada na emissão
+    E->>APP: Emitir VC para o pedido selecionado
     APP->>XRPL: Consultar DID do Emissor e do Depositante
     XRPL-->>APP: URIs dos documentos DID
     APP->>IPFS: Obter documentos DID
     IPFS-->>APP: assertionMethod do Emissor e keyAgreement X25519 do Depositante
+    APP->>APP: Reservar índice na lista de status e incluir credentialStatus na VC
     APP->>APP: Assinar VC (eddsa-jcs-2022) e cifrar (sealed box X25519)
     APP->>IPFS: Publicar VC cifrada
     IPFS-->>APP: CID
-    APP->>XRPL: CredentialCreate (Subject, CredentialType, URI = ipfs://CID)
+    APP->>APP: Entregar a VC ao Depositante (data/depositante/vcs.jsonl)#59; sem transação no ledger
+    Note over APP: Pedido marcado como issued#59; a VC anterior do mesmo titular e tipo é revogada
+
+    D->>APP: Credenciais — solicitar atestação (VC escolhida)
+    APP->>APP: Desafio do Verificador para o Depositante
+    APP->>IPFS: Recuperar envelope cifrado da VC
+    APP->>APP: Decifrar VC e montar VP assinada (authentication, challenge e domain do Verificador)
+    APP-->>V: Entregar VP na caixa do Verificador
+    V->>APP: Atestação — verificar e atestar VP recebida
+    APP->>XRPL: Resolver DIDs do Depositante e do Emissor
+    APP->>IPFS: Documentos DID e lista de status do Emissor
+    APP->>APP: Verificar VP, challenge (consumido), prova da VC, validade e bit de revogação
+    APP->>APP: Conferir o par (Emissor, tipo) na política do Verificador
+    APP->>APP: Montar recibo de atestação (vc.id, digest da VC, credentialStatus) assinado pelo Verificador
+    APP->>IPFS: Publicar recibo
+    IPFS-->>APP: CID do recibo
+    APP->>XRPL: CredentialCreate pelo Verificador (Subject, CredentialType, URI = ipfs://recibo, Expiration = validUntil)
     XRPL-->>APP: Credencial emitida
-    Note over APP: Pedido marcado como issued após sucesso
     D->>APP: Credenciais Pendentes — selecionar e aceitar
-    APP->>XRPL: CredentialAccept pelo Depositante
+    APP->>XRPL: CredentialAccept pelo Depositante (Issuer = Verificador)
     XRPL-->>APP: Credencial aceita
 
-    D->>APP: Verificar Credenciais — selecionar e baixar VC cifrada
-    APP->>XRPL: Consultar Credential do Depositante e sua URI
-    XRPL-->>APP: URI do envelope cifrado
-    APP->>IPFS: Recuperar envelope cifrado
+    D->>APP: VCs recebidas — selecionar e baixar VC cifrada
+    APP->>IPFS: Recuperar envelope cifrado (URI do registro do Depositante)
     IPFS-->>APP: VC de resultado cifrada
-    APP-->>D: Salvar em data/depositante/download 
+    APP-->>D: Salvar em data/depositante/download
 
     D->>APP: Depósito — fornecer XRP ao Vault
     APP->>XRPL: VaultDeposit (VaultID, XRP)
     XRPL->>XRPL: Verificar credenciamento do Depositante pelo DomainID
-    Note over XRPL: Validar Credential aceita e não expirada
+    Note over XRPL: Validar Credential do Verificador aceita e não expirada
     XRPL-->>APP: Depósito confirmado
     APP-->>D: Liquidez depositada no Vault

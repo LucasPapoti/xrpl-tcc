@@ -1,22 +1,40 @@
-"""Credential requests and ledger-backed credential/Vault queries."""
+"""Credential requests, the holder's received VCs and ledger-backed credential/Vault queries.
+
+The Issuer delivers each VC (encrypted, on IPFS) to the holder's local register data/<role>/vcs.jsonl;
+the on-ledger Credential is created by the Verifier after it checks the VC.
+"""
 
 from datetime import datetime, timezone
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 from xrpl.core.addresscodec import is_valid_classic_address
 
 from src.pistis.application.common import text_hex
 from src.pistis.application.dids import did_id, document_json, ipfs, role_directory, save_download
-from src.pistis.infrastructure.document_crypto import decrypt_vc
-from src.pistis.infrastructure.storage.json_store import JsonStore
+from src.pistis.infrastructure.document_crypto import decrypt_vc, utc_now
+from src.pistis.infrastructure.ipfs import cid_from_uri
+from src.pistis.infrastructure.storage.json_store import JsonLinesStore, JsonStore
+
+HOLDERS = ("depositante", "tomador")
+VC_FIELDS = ("id", "uri", "issuer", "subject", "subject_role", "credential_type", "valid_until", "request_id")
+
+
+def check_verifier_accepts(ctx, issuer, kind):
+    """Refuse a type the Verifier would not attest for this Issuer, when its policy is readable here."""
+    if ctx.service or not ctx.policy_file.is_file():
+        return
+    if (issuer, kind) not in ctx.verifier_policy():
+        raise ValueError("O Verificador não aceita este par (Emissor, CredentialType) em sua política.")
 
 
 def request_credential(ctx, role, values):
     issuer = values.get("issuer") or ctx.address("emissor_de_credenciais")
     if not is_valid_classic_address(issuer):
         raise ValueError("Endereço do Emissor inválido.")
-    kind = values.get("credential_type") or ctx.credential_type(role, issuer)
+    # rules.json lists the Verifier (the on-ledger issuer), so the default type is the role's first accepted type.
+    kind = values.get("credential_type") or ctx.pairs(role)[0][1]
     text_hex(kind)
+    check_verifier_accepts(ctx, issuer, kind)
     subject = ctx.address(role)
     # The VP to the Issuer is optional: evidence for the off-ledger assessment, never sent onward.
     vp = document_json(values["vp_document"]) if values.get("vp_document") else None
@@ -118,40 +136,125 @@ def accept_credential(ctx, role, values):
         if credential is None:
             raise ValueError("A credencial selecionada não está mais pendente para esta conta.")
         issuer, kind = credential["issuer"], credential["credential_type_hex"]
+    elif values.get("credential_type"):
+        issuer = values.get("issuer") or ctx.address("verificador")
+        kind = text_hex(values["credential_type"])
     else:
-        issuer = values.get("issuer") or ctx.address("emissor_de_credenciais")
-        kind = text_hex(values.get("credential_type") or ctx.credential_type(role, issuer))
+        # No type given: the single Credential this account still has to accept from the issuer.
+        issuer = values.get("issuer") or ctx.address("verificador")
+        pending = [c for c in list_credentials(ctx, role, False)["credentials"] if c["issuer"] == issuer]
+        if len(pending) != 1:
+            raise ValueError("Nenhuma Credential pendente do Verificador para aceitar." if not pending else
+                             "Há mais de uma Credential pendente do Verificador: informe credential_id ou credential_type.")
+        kind = pending[0]["credential_type_hex"]
     return ctx.send(role, {"TransactionType": "CredentialAccept", "Issuer": issuer, "CredentialType": kind})
 
 
+# Holder: VCs received from the Issuer --------------------------------------------------------------
+
+def vcs(ctx, role):
+    return JsonLinesStore(role_directory(ctx, role) / "vcs.jsonl")
+
+
+def received_vcs(ctx, role):
+    return vcs(ctx, role).read()
+
+
+def vc_uuid(vc_id):
+    try:
+        if not isinstance(vc_id, str) or not vc_id.startswith("urn:uuid:"):
+            raise ValueError
+        return UUID(vc_id.removeprefix("urn:uuid:"))
+    except ValueError:
+        raise ValueError("O id da VC deve ser urn:uuid:<uuid>.") from None
+
+
+def store_vc(ctx, role, record):
+    """Record a VC delivered to this holder; delivering the same VC again changes nothing."""
+    if role not in HOLDERS:
+        raise ValueError("Somente Depositante e Tomador recebem VCs.")
+    if not isinstance(record, dict):
+        raise ValueError("Registro de VC inválido.")
+    vc_uuid(record.get("id"))
+    if not isinstance(record.get("uri"), str) or not record["uri"].startswith("ipfs://"):
+        raise ValueError("A URI da VC deve ser ipfs://<CID>.")
+    cid_from_uri(record["uri"])
+    if record.get("subject_role") != role or record.get("subject") != ctx.address(role):
+        raise ValueError("A VC entregue pertence a outro titular.")
+    if not isinstance(record.get("issuer"), str) or not is_valid_classic_address(record["issuer"]):
+        raise ValueError("Endereço do Emissor da VC inválido.")
+    if not isinstance(record.get("credential_type"), str):
+        raise ValueError("Informe o CredentialType da VC.")
+    text_hex(record["credential_type"])
+    store = vcs(ctx, role)
+    existing = next((r for r in store.read() if r["id"] == record["id"]), None)
+    if existing is not None:
+        return existing
+    stored = {**{name: record.get(name) for name in VC_FIELDS}, "received_at": utc_now()}
+    store.append(stored)
+    return stored
+
+
+def deliver_vc(ctx, role, record):
+    """Issuer side: hand the VC record to the holder (peer API in service mode, local register otherwise)."""
+    if ctx.service:
+        return ctx.peers.post(role, "issued-credentials", record)
+    return store_vc(ctx, role, record)
+
+
+def receive_vc(ctx, sender, payload):
+    """Holder side of the peer API: the Issuer's service delivers an issued VC."""
+    if sender != "emissor_de_credenciais" or ctx.role not in HOLDERS:
+        raise ValueError("Somente o Emissor de Credenciais entrega VCs a Depositante ou Tomador.")
+    if not isinstance(payload, dict) or payload.get("issuer") != ctx.address("emissor_de_credenciais"):
+        raise ValueError("A VC não foi emitida pelo Emissor configurado em EMISSOR_DE_CREDENCIAIS_ADDRESS.")
+    stored = store_vc(ctx, ctx.role, payload)
+    return {"result": "stored", "id": stored["id"]}
+
+
+def list_vcs(ctx, role):
+    return {"vcs": list(reversed(received_vcs(ctx, role)))}
+
+
+def selected_vc(ctx, role, values):
+    records = received_vcs(ctx, role)
+    if not records:
+        raise ValueError("Nenhuma VC recebida do Emissor para este titular. Peça a credencial e aguarde a emissão.")
+    if values.get("vc_id"):
+        record = next((r for r in records if r["id"] == values["vc_id"]), None)
+    elif values.get("credential_type"):
+        record = next((r for r in reversed(records) if r["credential_type"] == values["credential_type"]), None)
+    else:
+        record = records[-1]
+    if record is None:
+        raise ValueError("Nenhuma VC recebida corresponde à seleção.")
+    return record
+
+
 def credential_envelope(ctx, role, values):
-    """Encrypted VC referenced by the URI of one of this holder's Credentials."""
-    account = ctx.address(role)
-    ledger_hash, _ = snapshot(ctx)
-    candidates = [obj for obj in account_credentials(ctx, account, ledger_hash)
-                  if obj["Subject"] == account and obj.get("URI")]
-    selected = values.get("credential_id")
-    obj = next((obj for obj in candidates if not selected or obj.get("index") == selected), None)
-    if obj is None:
-        raise ValueError("Credential com URI não encontrada para este titular.")
-    uri = bytes.fromhex(obj["URI"]).decode("utf-8")
-    envelope = ipfs(ctx).get_json(uri)
-    if envelope.get("type") != "PistisEncryptedVC" or not envelope.get("recipient", "").startswith(did_id(account) + "#"):
+    """Encrypted VC of one of this holder's received VCs (its IPFS URI comes from the local register)."""
+    record = selected_vc(ctx, role, values)
+    envelope = ipfs(ctx).get_json(record["uri"])
+    recipient = envelope.get("recipient")
+    if (envelope.get("type") != "PistisEncryptedVC" or not isinstance(recipient, str)
+            or not recipient.startswith(did_id(ctx.address(role)) + "#")):
         raise ValueError("O envelope cifrado não corresponde a este titular.")
-    return obj, uri, envelope
+    return record, record["uri"], envelope
 
 
 def holder_vc(ctx, role, values):
-    obj, uri, envelope = credential_envelope(ctx, role, values)
+    record, uri, envelope = credential_envelope(ctx, role, values)
     vc = decrypt_vc(envelope, ctx.encryption_key(role))
     if vc.get("credentialSubject", {}).get("id") != did_id(ctx.address(role)):
         raise ValueError("A VC decifrada não pertence a este titular.")
-    return obj, uri, vc
+    if vc.get("id") != record["id"]:
+        raise ValueError("A VC decifrada não corresponde ao registro recebido do Emissor.")
+    return record, uri, vc
 
 
 def download_vc(ctx, role, values):
-    obj, _, envelope = credential_envelope(ctx, role, values)
-    return save_download(ctx, role, obj["index"] + ".vc.encrypted.json", envelope)
+    record, _, envelope = credential_envelope(ctx, role, values)
+    return save_download(ctx, role, vc_uuid(record["id"]).hex + ".vc.encrypted.json", envelope)
 
 
 def consult_vault(ctx, values):

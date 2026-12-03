@@ -1,6 +1,9 @@
 """Manual identity and origination flow using the interface's use cases, with isolated test storage."""
 
+import importlib
 import json
+import os
+from pathlib import Path
 
 from src.pistis.application.common import Context
 from src.pistis.application import credentials, dids
@@ -14,14 +17,18 @@ from tests.utils.common import PROJECT_DIR, STATE_FILE, PENDING_LOAN_FILE
 from tests.utils.rules import RULES_FILE
 
 ROLES = {"loan_broker": "loan_broker", "tomador": "tomador", "depositante": "depositante",
-         "emissor_de_credenciais": "emissor_de_credenciais"}
+         "emissor_de_credenciais": "emissor_de_credenciais", "verificador": "verificador"}
+# Module objects, or dotted names imported on first use (the Verifier's operations are optional here).
 MODULES = {"loan_broker": broker, "tomador": tomador, "depositante": depositante,
-           "emissor_de_credenciais": issuer}
+           "emissor_de_credenciais": issuer, "verificador": "src.pistis.application.verificador.operations"}
+POLICY_FILE = Path(os.getenv("VERIFICADOR_TEST_POLICY_PATH") or "tests/data/verificador/politica.json")
+if not POLICY_FILE.is_absolute():
+    POLICY_FILE = PROJECT_DIR / POLICY_FILE
 
 
 def context():
     ctx = Context(state=JsonStore(STATE_FILE), pending=JsonStore(PENDING_LOAN_FILE),
-                  rules_file=RULES_FILE, log_root=PROJECT_DIR / "tests" / "data")
+                  rules_file=RULES_FILE, log_root=PROJECT_DIR / "tests" / "data", policy_file=POLICY_FILE)
     ctx.data_root = PROJECT_DIR / "tests" / "data"
     ctx.requests = JsonLinesStore(PROJECT_DIR / "tests/data/emissor_de_credenciais/pending.jsonl")
     return ctx
@@ -48,7 +55,10 @@ def run(role, operation, values):
         elif operation == "download_vc" and app_role in ("depositante", "tomador"):
             result = credentials.download_vc(ctx, app_role, values)
         else:
-            result = getattr(MODULES[role], operation)(ctx, values)
+            module = MODULES[role]
+            if isinstance(module, str):
+                module = importlib.import_module(module)
+            result = getattr(module, operation)(ctx, values)
         capture_result(result)
         print(json.dumps(result, ensure_ascii=False, indent=2))
         return result

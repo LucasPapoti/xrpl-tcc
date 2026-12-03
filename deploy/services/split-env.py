@@ -1,7 +1,7 @@
 """Gera deploy/services/env/<papel>.env a partir do .env do projeto, um arquivo por serviço.
 
 Cada arquivo leva só a seed (e a chave X25519, nos titulares) do próprio papel, os endereços
-públicos dos quatro papéis e o token compartilhado da API entre serviços. Com --api-tokens, também
+públicos dos cinco papéis e o token compartilhado da API entre serviços. Com --api-tokens, também
 o token próprio da API do navegador (PISTIS_API_TOKEN, um por papel); sem ele, a API fica aberta.
 GENESIS_SEED e as chaves dos outros papéis nunca entram. Tokens existentes são mantidos; --new-token
 gera um novo token entre serviços. Os arquivos são gravados com permissão 600 e nenhum
@@ -26,6 +26,7 @@ ROLES = {  # papel: (prefixo no .env, variável da chave X25519 ou None)
     "depositante": ("DEPOSITANTE", "DEPOSITANTE_ENCRYPTION_KEY"),
     "tomador": ("TOMADOR", "TOMADOR_ENCRYPTION_KEY"),
     "emissor_de_credenciais": ("EMISSOR_DE_CREDENCIAIS", None),
+    "verificador": ("VERIFICADOR", None),
 }
 TOKEN = "PISTIS_PEER_TOKEN"
 API_TOKEN = "PISTIS_API_TOKEN"

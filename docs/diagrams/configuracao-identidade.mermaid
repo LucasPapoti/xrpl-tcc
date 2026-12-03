@@ -1,6 +1,7 @@
 sequenceDiagram
     autonumber
     participant E as Emissor de Credenciais
+    participant V as Verificador
     participant D as Depositante
     participant T as Tomador
     participant APP as Aplicação Pistis
@@ -9,17 +10,32 @@ sequenceDiagram
 
 
     E->>APP: DID — Publicar metodologia (JSON)
-    APP->>IPFS: Publicar catálogo de metodologias
+    APP->>IPFS: Publicar regras de cada tipo e catálogo de metodologias
     IPFS-->>APP: CID da metodologia
     APP-->>E: URI da metodologia salva no estado
 
+    E->>APP: DID — Publicar lista de status
+    APP->>APP: Montar Bitstring Status List (131072 bits, nenhum ligado) e assinar (eddsa-jcs-2022)
+    APP->>IPFS: Publicar lista de status do Emissor
+    IPFS-->>APP: CID da lista
+    APP-->>E: URI da lista salva no estado
+
     E->>APP: DID — Upload DID (sem arquivo: gerar)
-    APP->>APP: Gerar DID: #key-1 Multikey Ed25519 da conta e serviço de metodologia
+    APP->>APP: Gerar DID: #key-1 Multikey Ed25519 da conta, serviço de metodologia e #status-list
     APP->>IPFS: Publicar documento DID do Emissor
     IPFS-->>APP: CID do documento DID
     APP-->>E: URI preenchida para XRPL DIDSet
     E->>APP: DID — XRPL DIDSet (confirmar URI)
     APP->>XRPL: DIDSet assinado pelo Emissor (URI = ipfs://CID)
+    XRPL-->>APP: Registro do DID confirmado
+
+    V->>APP: DID — Upload DID (sem arquivo: gerar)
+    APP->>APP: Gerar DID: #key-1 Ed25519 da conta (assina os recibos de atestação)
+    APP->>IPFS: Publicar documento DID do Verificador
+    IPFS-->>APP: CID do documento DID
+    APP-->>V: URI preenchida para XRPL DIDSet
+    V->>APP: DID — XRPL DIDSet (confirmar URI)
+    APP->>XRPL: DIDSet assinado pelo Verificador (URI = ipfs://CID)
     XRPL-->>APP: Registro do DID confirmado
 
     D->>APP: DID — Upload DID (sem arquivo: gerar)
@@ -55,4 +71,5 @@ sequenceDiagram
     APP-->>T: Exibir documentos e salvar cópias em data/tomador/download
 
     Note over APP,XRPL: XRPL registra referências e a aplicação consulta o IPFS
-    Note over D,T: Emissão de credenciais e VP ao Loan Broker ocorrem nas etapas de autorização
+    Note over E,XRPL: Cada revogação republica a lista e o DID do Emissor (DIDSet): o status das VCs parte do ledger
+    Note over D,T: Emissão da VC, atestação pelo Verificador e VP ao Loan Broker ocorrem nas etapas de autorização

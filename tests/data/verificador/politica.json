@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "accepted": [
+    {
+      "issuer": "r4MjPAkEhUgujgEjBbLVWcRWucqUCo7HT9",
+      "credentialTypes": [
+        "PISTIS:DEPOSITOR:v1",
+        "PISTIS:CREDIT-ELIG:A:v1",
+        "PISTIS:CREDIT-ELIG:B:v1",
+        "PISTIS:CREDIT-ELIG:C:v1"
+      ]
+    }
+  ]
+}

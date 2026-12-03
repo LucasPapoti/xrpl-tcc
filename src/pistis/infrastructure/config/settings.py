@@ -16,6 +16,7 @@ ROLE_SEEDS = {
     "depositante": "DEPOSITANTE_SEED",
     "tomador": "TOMADOR_SEED",
     "emissor_de_credenciais": "EMISSOR_DE_CREDENCIAIS_SEED",
+    "verificador": "VERIFICADOR_SEED",
     "genesis": "GENESIS_SEED",
 }
 # Public addresses of the roles; in service mode the other roles are known only by these.
@@ -24,6 +25,7 @@ ROLE_ADDRESSES = {
     "depositante": "DEPOSITANTE_ADDRESS",
     "tomador": "TOMADOR_ADDRESS",
     "emissor_de_credenciais": "EMISSOR_DE_CREDENCIAIS_ADDRESS",
+    "verificador": "VERIFICADOR_ADDRESS",
 }
 SERVICE_ROLES = tuple(ROLE_ADDRESSES)
 # X25519 keys of the credential holders, separate from the account keys (DID keyAgreement).
@@ -45,13 +47,15 @@ def host_list(variable):
 # Service mode: one process per role, holding only that role's key (PISTIS_ROLE unset = all in one process).
 ROLE = (os.getenv("PISTIS_ROLE") or "").strip() or None
 if ROLE is not None and ROLE not in SERVICE_ROLES:
-    raise SystemExit("PISTIS_ROLE deve ser loan_broker, depositante, tomador ou emissor_de_credenciais.")
+    raise SystemExit("PISTIS_ROLE deve ser loan_broker, depositante, tomador, emissor_de_credenciais ou verificador.")
 DATA_DIR = project_path("PISTIS_DATA_DIR", "data")
 STATE_FILE = project_path("STATE_FILE_PATH", "data/state.json")
 RULES_FILE = project_path(
     "LOAN_BROKER_RULES_PATH", "data/rules.json",
 )
 PENDING_LOAN_FILE = STATE_FILE.parent / "pending_loan_set.json"
+# Verifier policy: (Credential Issuer, CredentialType) pairs whose VCs the Verifier attests on-chain.
+VERIFIER_POLICY_FILE = project_path("VERIFICADOR_POLICY_PATH", "data/verificador/politica.json")
 JSON_RPC_URL = os.getenv("PISTIS_JSON_RPC_URL") or os.getenv("JSON_RPC_URL", "http://127.0.0.1:5005")
 # GUI_PORT is the former name of PISTIS_API_PORT, kept for existing .env files.
 API_PORT = int(os.getenv("PISTIS_API_PORT") or os.getenv("GUI_PORT") or "8080")

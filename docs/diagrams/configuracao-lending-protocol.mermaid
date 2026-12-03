@@ -4,13 +4,14 @@ sequenceDiagram
     participant APP as Aplicação Pistis
     participant XRPL as XRP Ledger local
 
-    LB->>APP: Política — salvar emissores e tipos de credencial para cada papel
+    LB->>APP: Política — salvar emissores on-chain (Verificador) e tipos de credencial para cada papel
     APP ->> APP: Catálogo local em rules.json
+    Note over LB,APP: O emissor on-chain é o Verificador; os Emissores de Credenciais aceitos ficam na política do Verificador
     LB->>APP: Domínios — selecionar regras do Depositante
-    APP->>XRPL: PermissionedDomainSet (regras selecionadas)
+    APP->>XRPL: PermissionedDomainSet (Verificador, PISTIS:DEPOSITOR:v1)
     XRPL-->>APP: DomainID
     LB->>APP: Domínios — selecionar regras do Tomador
-    APP->>XRPL: PermissionedDomainSet (regras selecionadas)
+    APP->>XRPL: PermissionedDomainSet (Verificador, PISTIS:CREDIT-ELIG:<classe>:v1)
     XRPL-->>APP: BorrowerDomainID
     LB->>APP: Vault — criar Vault privado
     APP->>XRPL: VaultCreate (DomainID, BorrowerDomainID)

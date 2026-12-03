@@ -13,8 +13,8 @@ from textwrap import fill
 ROOT = Path(__file__).resolve().parents[1]
 COMPOSE = ["docker", "compose", "-f", str(ROOT / "docker" / "compose.yaml")]
 VENV_PYTHON = ROOT / ".venv" / ("Scripts/python.exe" if os.name == "nt" else "bin/python")
-APP_ROLES = ("loan_broker", "depositante", "tomador", "emissor_de_credenciais")
-TEST_ROLES = ("loan_broker", "depositante", "tomador", "emissor_de_credenciais")
+APP_ROLES = ("loan_broker", "depositante", "tomador", "emissor_de_credenciais", "verificador")
+TEST_ROLES = ("loan_broker", "depositante", "tomador", "emissor_de_credenciais", "verificador")
 
 def make_commands():
     """Use the descriptions beside each Makefile target as the single help source."""
@@ -68,6 +68,8 @@ def runtime_files(root, environment):
     for key, default in (
         ("LOAN_BROKER_RULES_PATH", "data/rules.json"),
         ("LOAN_BROKER_TEST_RULES_PATH", "tests/data/rules.json"),
+        ("VERIFICADOR_POLICY_PATH", "data/verificador/politica.json"),
+        ("VERIFICADOR_TEST_POLICY_PATH", "tests/data/verificador/politica.json"),
     ):
         protected.update((path(key, default).resolve(), (root / default).resolve()))
     candidates = [app_state, test_state, app_state.parent / "pending_loan_set.json",
@@ -182,7 +184,7 @@ def main():
         run([VENV_PYTHON, "-m", "src.pistis.web.app", *(["--port", str(args.port)] if args.port else [])])
     elif args.command == "fund":
         print("Funding: cada execução transfere novamente 10.000 XRP para cada conta.", flush=True)
-        for role in ("loan_broker", "emissor_de_credenciais", "depositante", "tomador"):
+        for role in ("loan_broker", "emissor_de_credenciais", "verificador", "depositante", "tomador"):
             run([VENV_PYTHON, "-m", f"tests.{role}.fund_account"])
     elif args.command in ("reset", "purge"):
         reset_environment(args.command == "purge")

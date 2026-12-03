@@ -1,0 +1,553 @@
+{
+  "id": "S4",
+  "descricao": "Rebaixamento: reemissão com limite menor; VC antiga recusada",
+  "passou": true,
+  "erro": null,
+  "contas": {
+    "emissor_de_credenciais": {
+      "address": "rEb1Fqig7YsbuYmjoqGy51CVVug6H2TDmi",
+      "public_key": "ED6921F61C554978B5278853E841327E741CEAE45F7BD8307FF201545788C49685"
+    },
+    "verificador": {
+      "address": "rQsztQUaMoNGFP2gmjcfSQWt9zGccwH4qa",
+      "public_key": "EDFE559E3EF6DEE7117B5530EA72F312D80F8E8A25F93E0AE31D0A6161FD0D981D"
+    },
+    "loan_broker": {
+      "address": "rELLRTttKW2i46tofuS9wD3aKmGq9FRkjo",
+      "public_key": "ED92E39336D50590F9768362D4C12B577578F0F3F5F1899CC51BD9A509CBD4AF27"
+    },
+    "depositante": {
+      "address": "rL8u5QDqrVjPBoRwAiyZ6QCdTuMZVyCAJW",
+      "public_key": "ED3EE7DF334535EDF8EF1B9678A817E6AEF033BA0055CEE41BBDF7DF39EAB608F7"
+    },
+    "tomador": {
+      "address": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+      "public_key": "ED4393DEB548A7A424D846E78F044E9566A95A003E0D949FB8B4E32F17BCB45310"
+    },
+    "emissor_fora_da_politica": {
+      "address": "rnEi2wgi89cGeowpwAkzEy7WvWe1rc6RZ7",
+      "public_key": "EDE813FF81662C50AAD06142B0B462311136D3FA80A34F359B101D09A4589D115E"
+    },
+    "tomador_s6": {
+      "address": "rnnHty1G2maKhWUkxXqzdov78RPWoQXjRH",
+      "public_key": "EDA35C6015A8424E52810737E1601DDFFBF7E10C4B3B1461F7317418B062F115C4"
+    },
+    "tomador_s7": {
+      "address": "rPbLZVN56kJQPq7U1mGKqwyLS2RLT57wkq",
+      "public_key": "ED5EEEE22770996B3D4B766D333B4F881EB08091650F7F21A7E063218F66ADA709"
+    }
+  },
+  "etapas": [
+    {
+      "etapa": "tomador.request_credential",
+      "valores": {
+        "credential_type": "PISTIS:CREDIT-ELIG:B:v1"
+      },
+      "ok": true,
+      "resultado": {
+        "result": "requested",
+        "request": {
+          "id": "cb74a3a881a04c3d820e69dd9205386b",
+          "subject": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+          "credential_type": "PISTIS:CREDIT-ELIG:B:v1",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "etapa": "emissor_de_credenciais.issue_credential",
+      "valores": {
+        "request_id": "cb74a3a881a04c3d820e69dd9205386b",
+        "recommended_limit": "50"
+      },
+      "ok": true,
+      "resultado": {
+        "result": "issued",
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+        "vc_uri": "ipfs://bafkreigobxgjxpxey4v7upuqg4cthvcufbio2e7sum3pynhk75ic4xz4bi",
+        "status_index": 2,
+        "delivered": {
+          "id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+          "uri": "ipfs://bafkreigobxgjxpxey4v7upuqg4cthvcufbio2e7sum3pynhk75ic4xz4bi",
+          "subject": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+          "credential_type": "PISTIS:CREDIT-ELIG:B:v1"
+        },
+        "revoked_previous": [
+          "urn:uuid:1d511bf5-5319-49b1-8971-01a44596dca4"
+        ]
+      }
+    },
+    {
+      "etapa": "tomador.request_attestation",
+      "valores": {
+        "vc_id": "urn:uuid:1d511bf5-5319-49b1-8971-01a44596dca4"
+      },
+      "ok": true,
+      "resultado": {
+        "result": "delivered",
+        "verifier": "verificador",
+        "presentation_id": "22a6380401aa4ecbaeb4061d7a0a3415",
+        "vc_uri": "ipfs://bafkreiguker3hxh5teyfdew37za3itupy3akdntetrktmr4cmalpei3ttu",
+        "vc_id": "urn:uuid:1d511bf5-5319-49b1-8971-01a44596dca4"
+      }
+    },
+    {
+      "etapa": "verificador.verify_and_attest",
+      "valores": {
+        "presentation_id": "22a6380401aa4ecbaeb4061d7a0a3415"
+      },
+      "ok": false,
+      "erro": "Atestação recusada: A VC foi revogada pelo Emissor."
+    },
+    {
+      "etapa": "tomador.request_attestation",
+      "valores": {
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b"
+      },
+      "ok": true,
+      "resultado": {
+        "result": "delivered",
+        "verifier": "verificador",
+        "presentation_id": "05b5edc64db94e67a951d142ec5d8a9e",
+        "vc_uri": "ipfs://bafkreigobxgjxpxey4v7upuqg4cthvcufbio2e7sum3pynhk75ic4xz4bi",
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b"
+      }
+    },
+    {
+      "etapa": "verificador.verify_and_attest",
+      "valores": {
+        "presentation_id": "05b5edc64db94e67a951d142ec5d8a9e"
+      },
+      "ok": true,
+      "resultado": {
+        "result": "attested",
+        "hash": "218692A97DD26176651DBE5E36D5923D613DCB440FDFC37EC6B956F7CE5A5C45",
+        "transaction_result": "tesSUCCESS",
+        "subject": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+        "credential_type": "PISTIS:CREDIT-ELIG:B:v1",
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+        "receipt_uri": "ipfs://bafkreihxmskomd5ww2yf72rgwpj5fwjvymr5hx2wtnb7lhlsy6nro4iaay",
+        "replaced_credential": {
+          "hash": "379B18A1925D857648AE554A9ABF3ABAB2D6E77587EB853620DB5A6499EBC37F",
+          "result": "tesSUCCESS"
+        },
+        "verification": {
+          "id": "ccbddec08aee4e2488d2ce721a65e01a",
+          "presentation_id": "05b5edc64db94e67a951d142ec5d8a9e",
+          "status": "valid",
+          "subject": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+          "credential_type": "PISTIS:CREDIT-ELIG:B:v1",
+          "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+          "attestation_result": "attested"
+        }
+      }
+    },
+    {
+      "etapa": "tomador.accept_credential",
+      "valores": {
+        "credential_type": "PISTIS:CREDIT-ELIG:B:v1"
+      },
+      "ok": true,
+      "resultado": {
+        "hash": "33A97A4DD27340CBD7FC0AA98AD014BA03726C7572FD47D5988DBCC559655296",
+        "result": "tesSUCCESS"
+      }
+    },
+    {
+      "etapa": "loan_broker.issue_challenge",
+      "valores": {},
+      "ok": true,
+      "resultado": {}
+    },
+    {
+      "etapa": "tomador.present_credential",
+      "valores": {
+        "vc_id": "urn:uuid:1d511bf5-5319-49b1-8971-01a44596dca4"
+      },
+      "ok": true,
+      "resultado": {
+        "result": "delivered",
+        "verifier": "loan_broker",
+        "presentation_id": "19b111a883b346dd9acba3c43d11a506",
+        "vc_uri": "ipfs://bafkreiguker3hxh5teyfdew37za3itupy3akdntetrktmr4cmalpei3ttu",
+        "vc_id": "urn:uuid:1d511bf5-5319-49b1-8971-01a44596dca4"
+      }
+    },
+    {
+      "etapa": "loan_broker.verify_presentation",
+      "valores": {
+        "presentation_id": "19b111a883b346dd9acba3c43d11a506"
+      },
+      "ok": false,
+      "erro": "VP recusada: A VC foi revogada pelo Emissor."
+    },
+    {
+      "etapa": "loan_broker.issue_challenge",
+      "valores": {},
+      "ok": true,
+      "resultado": {}
+    },
+    {
+      "etapa": "tomador.present_credential",
+      "valores": {
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b"
+      },
+      "ok": true,
+      "resultado": {
+        "result": "delivered",
+        "verifier": "loan_broker",
+        "presentation_id": "02a0f0f90bf848aaa993f7dd56ae6e8d",
+        "vc_uri": "ipfs://bafkreigobxgjxpxey4v7upuqg4cthvcufbio2e7sum3pynhk75ic4xz4bi",
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b"
+      }
+    },
+    {
+      "etapa": "loan_broker.verify_presentation",
+      "valores": {
+        "presentation_id": "02a0f0f90bf848aaa993f7dd56ae6e8d"
+      },
+      "ok": true,
+      "resultado": {
+        "result": "verified",
+        "underwriting": {
+          "id": "93a08e2b39d0486fa78c8aead2761ab1",
+          "presentation_id": "02a0f0f90bf848aaa993f7dd56ae6e8d",
+          "vc_issuer": "rEb1Fqig7YsbuYmjoqGy51CVVug6H2TDmi",
+          "attester": "rQsztQUaMoNGFP2gmjcfSQWt9zGccwH4qa",
+          "receipt_uri": "ipfs://bafkreihxmskomd5ww2yf72rgwpj5fwjvymr5hx2wtnb7lhlsy6nro4iaay",
+          "credential_type": "PISTIS:CREDIT-ELIG:B:v1",
+          "risk_class": "B",
+          "recommended_limit": {
+            "currency": "XRP",
+            "value": "50"
+          },
+          "max_term_days": 180,
+          "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+          "status": "valid"
+        }
+      }
+    },
+    {
+      "etapa": "loan_broker.prepare_loan",
+      "valores": {
+        "principal": "100",
+        "payment_total": "1",
+        "payment_interval": "86400",
+        "interest_rate": "0"
+      },
+      "ok": false,
+      "erro": "Principal de 100 XRP excede o limite recomendado de 50 XRP da VC verificada."
+    },
+    {
+      "etapa": "loan_broker.prepare_loan",
+      "valores": {
+        "principal": "50",
+        "payment_total": "1",
+        "payment_interval": "86400",
+        "interest_rate": "0"
+      },
+      "ok": true,
+      "resultado": {
+        "result": "prepared",
+        "proposal": {
+          "id": "ad4f9d535ffb4a84bd5c39a4470f0097",
+          "fingerprint": "0a8a3f65ed0802cc1f543b13b79bc69aa30e2913a50ad15690fcbcd650928e1e",
+          "status": "open"
+        }
+      }
+    },
+    {
+      "etapa": "loan_broker.discard_proposal",
+      "valores": {
+        "proposal_id": "ad4f9d535ffb4a84bd5c39a4470f0097",
+        "proposal_fingerprint": "0a8a3f65ed0802cc1f543b13b79bc69aa30e2913a50ad15690fcbcd650928e1e"
+      },
+      "ok": true,
+      "resultado": {
+        "result": "discarded"
+      }
+    }
+  ],
+  "verificacoes": [
+    {
+      "descricao": "reemissão revoga a VC anterior na lista de status",
+      "ok": true,
+      "detalhe": {
+        "result": "issued",
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+        "vc_uri": "ipfs://bafkreigobxgjxpxey4v7upuqg4cthvcufbio2e7sum3pynhk75ic4xz4bi",
+        "status_index": 2,
+        "delivered": {
+          "id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+          "uri": "ipfs://bafkreigobxgjxpxey4v7upuqg4cthvcufbio2e7sum3pynhk75ic4xz4bi",
+          "subject": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+          "credential_type": "PISTIS:CREDIT-ELIG:B:v1"
+        },
+        "revoked_previous": [
+          "urn:uuid:1d511bf5-5319-49b1-8971-01a44596dca4"
+        ]
+      }
+    },
+    {
+      "descricao": "status lido a partir do DID do Emissor no ledger: VC antiga revogada",
+      "ok": true,
+      "detalhe": null
+    },
+    {
+      "descricao": "registro do Emissor: antiga revoked, nova active",
+      "ok": true,
+      "detalhe": {
+        "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b": "active",
+        "urn:uuid:1d511bf5-5319-49b1-8971-01a44596dca4": "revoked"
+      }
+    },
+    {
+      "descricao": "verificador.verify_and_attest recusada (revogada)",
+      "ok": true,
+      "detalhe": "Atestação recusada: A VC foi revogada pelo Emissor."
+    },
+    {
+      "descricao": "(a) Credential do ledger inalterada após a recusa",
+      "ok": true,
+      "detalhe": null
+    },
+    {
+      "descricao": "tomador: VP entregue ao Verificador com a VC urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+      "ok": true,
+      "detalhe": {
+        "result": "delivered",
+        "verifier": "verificador",
+        "presentation_id": "05b5edc64db94e67a951d142ec5d8a9e",
+        "vc_uri": "ipfs://bafkreigobxgjxpxey4v7upuqg4cthvcufbio2e7sum3pynhk75ic4xz4bi",
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b"
+      }
+    },
+    {
+      "descricao": "(b) Verificador substitui a Credential (Delete + Create)",
+      "ok": true,
+      "detalhe": {
+        "result": "attested",
+        "hash": "218692A97DD26176651DBE5E36D5923D613DCB440FDFC37EC6B956F7CE5A5C45",
+        "transaction_result": "tesSUCCESS",
+        "subject": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+        "credential_type": "PISTIS:CREDIT-ELIG:B:v1",
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+        "receipt_uri": "ipfs://bafkreihxmskomd5ww2yf72rgwpj5fwjvymr5hx2wtnb7lhlsy6nro4iaay",
+        "replaced_credential": {
+          "hash": "379B18A1925D857648AE554A9ABF3ABAB2D6E77587EB853620DB5A6499EBC37F",
+          "result": "tesSUCCESS"
+        },
+        "verification": {
+          "id": "ccbddec08aee4e2488d2ce721a65e01a",
+          "presentation_id": "05b5edc64db94e67a951d142ec5d8a9e",
+          "status": "valid",
+          "subject": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+          "credential_type": "PISTIS:CREDIT-ELIG:B:v1",
+          "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+          "attestation_result": "attested"
+        }
+      }
+    },
+    {
+      "descricao": "tomador: Credential PISTIS:CREDIT-ELIG:B:v1 no ledger com Issuer = Verificador",
+      "ok": true,
+      "detalhe": {
+        "CredentialType": "5049535449533A4352454449542D454C49473A423A7631",
+        "Expiration": 854764060,
+        "Flags": 0,
+        "Issuer": "rQsztQUaMoNGFP2gmjcfSQWt9zGccwH4qa",
+        "IssuerNode": "0",
+        "LedgerEntryType": "Credential",
+        "PreviousTxnID": "218692A97DD26176651DBE5E36D5923D613DCB440FDFC37EC6B956F7CE5A5C45",
+        "PreviousTxnLgrSeq": 191731,
+        "Subject": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+        "SubjectNode": "0",
+        "URI": "697066733A2F2F6261666B72656968786D736B6F6D643577773279663732726777706A3566776A76796D723568783277746E62376C686C7379366E726F3469616179",
+        "index": "37AE370F772017E5D0F13690F8EE399DE51A47289B5C119AE7784A7AE44413DC"
+      }
+    },
+    {
+      "descricao": "tomador: URI da Credential é recibo cujo verifiedCredential.id é a VC atestada",
+      "ok": true,
+      "detalhe": {
+        "uri": "ipfs://bafkreihxmskomd5ww2yf72rgwpj5fwjvymr5hx2wtnb7lhlsy6nro4iaay",
+        "verifiedCredential": {
+          "id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+          "issuer": "did:xrpl:0:rEb1Fqig7YsbuYmjoqGy51CVVug6H2TDmi",
+          "digest": "909bc45a426bce29475e7c54d09c63411cba7cac47c43e14d8bcd5a80422a4c3",
+          "digestAlgorithm": "sha-256",
+          "credentialStatus": {
+            "id": "did:xrpl:0:rEb1Fqig7YsbuYmjoqGy51CVVug6H2TDmi#status-list-2",
+            "statusListCredential": "did:xrpl:0:rEb1Fqig7YsbuYmjoqGy51CVVug6H2TDmi#status-list",
+            "statusListIndex": "2",
+            "statusPurpose": "revocation",
+            "type": "BitstringStatusListEntry"
+          }
+        }
+      }
+    },
+    {
+      "descricao": "tomador: recibo assinado pelo Verificador e com o Emissor da VC",
+      "ok": true,
+      "detalhe": {
+        "type": "DataIntegrityProof",
+        "cryptosuite": "eddsa-jcs-2022",
+        "created": "2026-12-03T02:27:42Z",
+        "verificationMethod": "did:xrpl:0:rQsztQUaMoNGFP2gmjcfSQWt9zGccwH4qa#key-1",
+        "proofPurpose": "assertionMethod",
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2"
+        ],
+        "proofValue": "z3kk4k3vy64d6bCaDVmGs5coCti8Fwi54Uf7cgGhH7fPzNiGVGmSEjgA9bTjU4TKjFPCWPQE3hgYb1cnGuHLtq6D6"
+      }
+    },
+    {
+      "descricao": "tomador: Credential pendente de aceite",
+      "ok": true,
+      "detalhe": 0
+    },
+    {
+      "descricao": "tomador: Credential PISTIS:CREDIT-ELIG:B:v1 no ledger com Issuer = Verificador",
+      "ok": true,
+      "detalhe": {
+        "CredentialType": "5049535449533A4352454449542D454C49473A423A7631",
+        "Expiration": 854764060,
+        "Flags": 65536,
+        "Issuer": "rQsztQUaMoNGFP2gmjcfSQWt9zGccwH4qa",
+        "IssuerNode": "0",
+        "LedgerEntryType": "Credential",
+        "PreviousTxnID": "33A97A4DD27340CBD7FC0AA98AD014BA03726C7572FD47D5988DBCC559655296",
+        "PreviousTxnLgrSeq": 191732,
+        "Subject": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+        "SubjectNode": "0",
+        "URI": "697066733A2F2F6261666B72656968786D736B6F6D643577773279663732726777706A3566776A76796D723568783277746E62376C686C7379366E726F3469616179",
+        "index": "37AE370F772017E5D0F13690F8EE399DE51A47289B5C119AE7784A7AE44413DC"
+      }
+    },
+    {
+      "descricao": "tomador: URI da Credential é recibo cujo verifiedCredential.id é a VC atestada",
+      "ok": true,
+      "detalhe": {
+        "uri": "ipfs://bafkreihxmskomd5ww2yf72rgwpj5fwjvymr5hx2wtnb7lhlsy6nro4iaay",
+        "verifiedCredential": {
+          "id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+          "issuer": "did:xrpl:0:rEb1Fqig7YsbuYmjoqGy51CVVug6H2TDmi",
+          "digest": "909bc45a426bce29475e7c54d09c63411cba7cac47c43e14d8bcd5a80422a4c3",
+          "digestAlgorithm": "sha-256",
+          "credentialStatus": {
+            "id": "did:xrpl:0:rEb1Fqig7YsbuYmjoqGy51CVVug6H2TDmi#status-list-2",
+            "statusListCredential": "did:xrpl:0:rEb1Fqig7YsbuYmjoqGy51CVVug6H2TDmi#status-list",
+            "statusListIndex": "2",
+            "statusPurpose": "revocation",
+            "type": "BitstringStatusListEntry"
+          }
+        }
+      }
+    },
+    {
+      "descricao": "tomador: recibo assinado pelo Verificador e com o Emissor da VC",
+      "ok": true,
+      "detalhe": {
+        "type": "DataIntegrityProof",
+        "cryptosuite": "eddsa-jcs-2022",
+        "created": "2026-12-03T02:27:42Z",
+        "verificationMethod": "did:xrpl:0:rQsztQUaMoNGFP2gmjcfSQWt9zGccwH4qa#key-1",
+        "proofPurpose": "assertionMethod",
+        "@context": [
+          "https://www.w3.org/ns/credentials/v2"
+        ],
+        "proofValue": "z3kk4k3vy64d6bCaDVmGs5coCti8Fwi54Uf7cgGhH7fPzNiGVGmSEjgA9bTjU4TKjFPCWPQE3hgYb1cnGuHLtq6D6"
+      }
+    },
+    {
+      "descricao": "tomador: Credential aceita",
+      "ok": true,
+      "detalhe": 65536
+    },
+    {
+      "descricao": "(b) atestação antiga marcada como replaced",
+      "ok": true,
+      "detalhe": null
+    },
+    {
+      "descricao": "loan_broker.verify_presentation recusada (revogada)",
+      "ok": true,
+      "detalhe": "VP recusada: A VC foi revogada pelo Emissor."
+    },
+    {
+      "descricao": "(d) Loan Broker aceita a VP com a VC nova (limite 50 XRP)",
+      "ok": true,
+      "detalhe": {
+        "id": "93a08e2b39d0486fa78c8aead2761ab1",
+        "presentation_id": "02a0f0f90bf848aaa993f7dd56ae6e8d",
+        "vc_issuer": "rEb1Fqig7YsbuYmjoqGy51CVVug6H2TDmi",
+        "attester": "rQsztQUaMoNGFP2gmjcfSQWt9zGccwH4qa",
+        "receipt_uri": "ipfs://bafkreihxmskomd5ww2yf72rgwpj5fwjvymr5hx2wtnb7lhlsy6nro4iaay",
+        "credential_type": "PISTIS:CREDIT-ELIG:B:v1",
+        "risk_class": "B",
+        "recommended_limit": {
+          "currency": "XRP",
+          "value": "50"
+        },
+        "max_term_days": 180,
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+        "status": "valid"
+      }
+    },
+    {
+      "descricao": "loan_broker.prepare_loan recusada (excede o limite recomendado)",
+      "ok": true,
+      "detalhe": "Principal de 100 XRP excede o limite recomendado de 50 XRP da VC verificada."
+    },
+    {
+      "descricao": "(d) proposta dentro do novo limite (50 XRP) é preparada",
+      "ok": true,
+      "detalhe": {
+        "id": "ad4f9d535ffb4a84bd5c39a4470f0097",
+        "fingerprint": "0a8a3f65ed0802cc1f543b13b79bc69aa30e2913a50ad15690fcbcd650928e1e",
+        "created_at": "2026-12-03T02:27:46.375717+00:00",
+        "status": "open",
+        "direction": "outgoing",
+        "terms": {
+          "Account": "rELLRTttKW2i46tofuS9wD3aKmGq9FRkjo",
+          "Counterparty": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+          "LoanBrokerID": "C857FBA3AE8958EDF81656016FBECD0B43A4706EF6DC7CAC90B504A471A1C896",
+          "PrincipalRequested": "50000000",
+          "PaymentTotal": 1,
+          "PaymentInterval": 86400,
+          "InterestRate": 0,
+          "GracePeriod": 3600,
+          "LoanOriginationFee": "0",
+          "LoanServiceFee": "0",
+          "ClosePaymentFee": "0",
+          "Sequence": 191707,
+          "Fee": "50",
+          "LastLedgerSequence": 192733
+        }
+      }
+    }
+  ],
+  "objetos": {
+    "credential_substituida_pendente": {
+      "index": "37AE370F772017E5D0F13690F8EE399DE51A47289B5C119AE7784A7AE44413DC",
+      "uri": "ipfs://bafkreihxmskomd5ww2yf72rgwpj5fwjvymr5hx2wtnb7lhlsy6nro4iaay",
+      "expiration": 854764060,
+      "flags": 0,
+      "receipt_id": "urn:uuid:af0fd99e-9a74-4cd0-be35-45553438f87a",
+      "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+      "vc_digest": "909bc45a426bce29475e7c54d09c63411cba7cac47c43e14d8bcd5a80422a4c3"
+    },
+    "credential": {
+      "index": "37AE370F772017E5D0F13690F8EE399DE51A47289B5C119AE7784A7AE44413DC",
+      "uri": "ipfs://bafkreihxmskomd5ww2yf72rgwpj5fwjvymr5hx2wtnb7lhlsy6nro4iaay",
+      "expiration": 854764060,
+      "flags": 65536,
+      "receipt_id": "urn:uuid:af0fd99e-9a74-4cd0-be35-45553438f87a",
+      "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+      "vc_digest": "909bc45a426bce29475e7c54d09c63411cba7cac47c43e14d8bcd5a80422a4c3"
+    }
+  },
+  "observacoes": [],
+  "inicio": "2026-12-03T02:27:40.864962+00:00",
+  "fim": "2026-12-03T02:27:46.406654+00:00"
+}

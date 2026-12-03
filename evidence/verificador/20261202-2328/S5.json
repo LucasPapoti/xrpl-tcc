@@ -1,0 +1,222 @@
+{
+  "id": "S5",
+  "descricao": "Revogação: sync_attestations apaga a Credential e o ledger recusa o LoanSet",
+  "passou": true,
+  "erro": null,
+  "contas": {
+    "emissor_de_credenciais": {
+      "address": "rEb1Fqig7YsbuYmjoqGy51CVVug6H2TDmi",
+      "public_key": "ED6921F61C554978B5278853E841327E741CEAE45F7BD8307FF201545788C49685"
+    },
+    "verificador": {
+      "address": "rQsztQUaMoNGFP2gmjcfSQWt9zGccwH4qa",
+      "public_key": "EDFE559E3EF6DEE7117B5530EA72F312D80F8E8A25F93E0AE31D0A6161FD0D981D"
+    },
+    "loan_broker": {
+      "address": "rELLRTttKW2i46tofuS9wD3aKmGq9FRkjo",
+      "public_key": "ED92E39336D50590F9768362D4C12B577578F0F3F5F1899CC51BD9A509CBD4AF27"
+    },
+    "depositante": {
+      "address": "rL8u5QDqrVjPBoRwAiyZ6QCdTuMZVyCAJW",
+      "public_key": "ED3EE7DF334535EDF8EF1B9678A817E6AEF033BA0055CEE41BBDF7DF39EAB608F7"
+    },
+    "tomador": {
+      "address": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+      "public_key": "ED4393DEB548A7A424D846E78F044E9566A95A003E0D949FB8B4E32F17BCB45310"
+    },
+    "emissor_fora_da_politica": {
+      "address": "rnEi2wgi89cGeowpwAkzEy7WvWe1rc6RZ7",
+      "public_key": "EDE813FF81662C50AAD06142B0B462311136D3FA80A34F359B101D09A4589D115E"
+    },
+    "tomador_s6": {
+      "address": "rnnHty1G2maKhWUkxXqzdov78RPWoQXjRH",
+      "public_key": "EDA35C6015A8424E52810737E1601DDFFBF7E10C4B3B1461F7317418B062F115C4"
+    },
+    "tomador_s7": {
+      "address": "rPbLZVN56kJQPq7U1mGKqwyLS2RLT57wkq",
+      "public_key": "ED5EEEE22770996B3D4B766D333B4F881EB08091650F7F21A7E063218F66ADA709"
+    }
+  },
+  "etapas": [
+    {
+      "etapa": "emissor_de_credenciais.revoke_credential",
+      "valores": {
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b"
+      },
+      "ok": true,
+      "resultado": {
+        "result": "revoked",
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+        "status_index": 2,
+        "did_updated": true
+      }
+    },
+    {
+      "etapa": "verificador.sync_attestations",
+      "valores": {},
+      "ok": true,
+      "resultado": {}
+    },
+    {
+      "etapa": "loan_broker.issue_challenge",
+      "valores": {},
+      "ok": true,
+      "resultado": {}
+    },
+    {
+      "etapa": "tomador.present_credential",
+      "valores": {
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b"
+      },
+      "ok": true,
+      "resultado": {
+        "result": "delivered",
+        "verifier": "loan_broker",
+        "presentation_id": "5ea4cd3bae954c7190c67257a33ad8fd",
+        "vc_uri": "ipfs://bafkreigobxgjxpxey4v7upuqg4cthvcufbio2e7sum3pynhk75ic4xz4bi",
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b"
+      }
+    },
+    {
+      "etapa": "loan_broker.verify_presentation",
+      "valores": {
+        "presentation_id": "5ea4cd3bae954c7190c67257a33ad8fd"
+      },
+      "ok": false,
+      "erro": "VP recusada: A VC foi revogada pelo Emissor."
+    },
+    {
+      "etapa": "LoanSet sem o gate após a revogação",
+      "direta": true,
+      "tipo": "LoanSet",
+      "conta": "rELLRTttKW2i46tofuS9wD3aKmGq9FRkjo",
+      "contraparte": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+      "hash": "35552F2E0E8E443FBBC90F1820224008D3379B660BB61C0AB0F2BB770036946B",
+      "codigo": "tecNO_PERMISSION"
+    }
+  ],
+  "verificacoes": [
+    {
+      "descricao": "Emissor revoga a VC e atualiza o DID (DIDSet)",
+      "ok": true,
+      "detalhe": {
+        "result": "revoked",
+        "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+        "status_index": 2,
+        "did_updated": true
+      }
+    },
+    {
+      "descricao": "sync_attestations dá CredentialDelete da atestação revogada",
+      "ok": true,
+      "detalhe": {
+        "checked": 2,
+        "revoked": [
+          {
+            "id": "143cc714a5fa49fab5cc10f94d90793b",
+            "subject": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+            "credential_type": "PISTIS:CREDIT-ELIG:B:v1",
+            "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+            "hash": "BF926D731A6EE25D0915C44A1DBD9D455F116C55E828E5854CA75F79862908D1"
+          }
+        ],
+        "expired": [],
+        "missing": [],
+        "errors": []
+      }
+    },
+    {
+      "descricao": "sync_attestations mantém a atestação do Depositante",
+      "ok": true,
+      "detalhe": null
+    },
+    {
+      "descricao": "CredentialDelete validado (tesSUCCESS)",
+      "ok": true,
+      "detalhe": "tesSUCCESS"
+    },
+    {
+      "descricao": "Credential do Tomador removida do ledger",
+      "ok": true,
+      "detalhe": null
+    },
+    {
+      "descricao": "atestação marcada como revoked",
+      "ok": true,
+      "detalhe": null
+    },
+    {
+      "descricao": "loan_broker.verify_presentation recusada (revogada)",
+      "ok": true,
+      "detalhe": "VP recusada: A VC foi revogada pelo Emissor."
+    },
+    {
+      "descricao": "gate off-chain recusa a proposta após a revogação",
+      "ok": true,
+      "detalhe": "A VC verificada deste Tomador deixou de valer: Não há Credential no ledger para este titular, atestador e tipo."
+    },
+    {
+      "descricao": "LoanSet sem o gate após a revogação: ledger recusa com código tec (tecNO_PERMISSION)",
+      "ok": true,
+      "detalhe": "tecNO_PERMISSION"
+    },
+    {
+      "descricao": "LoanSet sem o gate após a revogação: nenhum Loan criado",
+      "ok": true,
+      "detalhe": {
+        "saldo_tomador_drops": 9999999950,
+        "loans_do_tomador": []
+      }
+    },
+    {
+      "descricao": "LoanSet sem o gate após a revogação: principal não transferido ao Tomador",
+      "ok": true,
+      "detalhe": {
+        "antes": {
+          "saldo_tomador_drops": 9999999950,
+          "loans_do_tomador": []
+        },
+        "depois": {
+          "saldo_tomador_drops": 9999999950,
+          "loans_do_tomador": []
+        }
+      }
+    }
+  ],
+  "objetos": {
+    "sync_attestations": {
+      "checked": 2,
+      "revoked": [
+        {
+          "id": "143cc714a5fa49fab5cc10f94d90793b",
+          "subject": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+          "credential_type": "PISTIS:CREDIT-ELIG:B:v1",
+          "vc_id": "urn:uuid:cb74a3a8-81a0-4c3d-820e-69dd9205386b",
+          "hash": "BF926D731A6EE25D0915C44A1DBD9D455F116C55E828E5854CA75F79862908D1"
+        }
+      ],
+      "expired": [],
+      "missing": [],
+      "errors": []
+    },
+    "gate_apos_revogacao": {
+      "preparada": false,
+      "erro": "A VC verificada deste Tomador deixou de valer: Não há Credential no ledger para este titular, atestador e tipo."
+    },
+    "LoanSet sem o gate após a revogação": {
+      "codigo": "tecNO_PERMISSION",
+      "hash": "35552F2E0E8E443FBBC90F1820224008D3379B660BB61C0AB0F2BB770036946B",
+      "antes": {
+        "saldo_tomador_drops": 9999999950,
+        "loans_do_tomador": []
+      },
+      "depois": {
+        "saldo_tomador_drops": 9999999950,
+        "loans_do_tomador": []
+      }
+    }
+  },
+  "observacoes": [],
+  "inicio": "2026-12-03T02:27:46.406654+00:00",
+  "fim": "2026-12-03T02:27:50.131525+00:00"
+}

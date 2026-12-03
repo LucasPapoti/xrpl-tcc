@@ -1,0 +1,205 @@
+{
+  "id": "S6",
+  "descricao": "Emissor fora da política do Verificador",
+  "passou": true,
+  "erro": null,
+  "contas": {
+    "emissor_de_credenciais": {
+      "address": "rEb1Fqig7YsbuYmjoqGy51CVVug6H2TDmi",
+      "public_key": "ED6921F61C554978B5278853E841327E741CEAE45F7BD8307FF201545788C49685"
+    },
+    "verificador": {
+      "address": "rQsztQUaMoNGFP2gmjcfSQWt9zGccwH4qa",
+      "public_key": "EDFE559E3EF6DEE7117B5530EA72F312D80F8E8A25F93E0AE31D0A6161FD0D981D"
+    },
+    "loan_broker": {
+      "address": "rELLRTttKW2i46tofuS9wD3aKmGq9FRkjo",
+      "public_key": "ED92E39336D50590F9768362D4C12B577578F0F3F5F1899CC51BD9A509CBD4AF27"
+    },
+    "depositante": {
+      "address": "rL8u5QDqrVjPBoRwAiyZ6QCdTuMZVyCAJW",
+      "public_key": "ED3EE7DF334535EDF8EF1B9678A817E6AEF033BA0055CEE41BBDF7DF39EAB608F7"
+    },
+    "tomador": {
+      "address": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+      "public_key": "ED4393DEB548A7A424D846E78F044E9566A95A003E0D949FB8B4E32F17BCB45310"
+    },
+    "emissor_fora_da_politica": {
+      "address": "rnEi2wgi89cGeowpwAkzEy7WvWe1rc6RZ7",
+      "public_key": "EDE813FF81662C50AAD06142B0B462311136D3FA80A34F359B101D09A4589D115E"
+    },
+    "tomador_s6": {
+      "address": "rnnHty1G2maKhWUkxXqzdov78RPWoQXjRH",
+      "public_key": "EDA35C6015A8424E52810737E1601DDFFBF7E10C4B3B1461F7317418B062F115C4"
+    },
+    "tomador_s7": {
+      "address": "rPbLZVN56kJQPq7U1mGKqwyLS2RLT57wkq",
+      "public_key": "ED5EEEE22770996B3D4B766D333B4F881EB08091650F7F21A7E063218F66ADA709"
+    }
+  },
+  "etapas": [
+    {
+      "etapa": "emissor_de_credenciais.fund_account",
+      "valores": {
+        "amount": "1000"
+      },
+      "ok": true,
+      "resultado": {
+        "hash": "B6D3C1D2773E5B36FC7ACBD35437B8C969856D7AF19A0D51291942C813C980B1",
+        "result": "tesSUCCESS"
+      }
+    },
+    {
+      "etapa": "tomador.fund_account",
+      "valores": {
+        "amount": "1000"
+      },
+      "ok": true,
+      "resultado": {
+        "hash": "D279EB0BEE7F52F1B007DD5E038C73C08274692E3C40D9A69FF81DA2CA6C4174",
+        "result": "tesSUCCESS"
+      }
+    },
+    {
+      "etapa": "emissor_de_credenciais.upload_methodology",
+      "valores": {},
+      "ok": true,
+      "resultado": {
+        "cid": "bafkreifwg6lb3om5fe4mptgk7kjt5afgyjallhib6a2ehe6dpds4owvtze",
+        "uri": "ipfs://bafkreifwg6lb3om5fe4mptgk7kjt5afgyjallhib6a2ehe6dpds4owvtze"
+      }
+    },
+    {
+      "etapa": "emissor_de_credenciais.publish_status_list",
+      "valores": {},
+      "ok": true,
+      "resultado": {
+        "uri": "ipfs://bafkreiaeexvksloenccejaf4mzxay4npx6ykhebcyi6mlxy5w3uya3gmk4",
+        "cid": "bafkreiaeexvksloenccejaf4mzxay4npx6ykhebcyi6mlxy5w3uya3gmk4",
+        "did_updated": false
+      }
+    },
+    {
+      "etapa": "emissor_de_credenciais.upload_did",
+      "valores": {},
+      "ok": true,
+      "resultado": {
+        "did": "did:xrpl:0:rnEi2wgi89cGeowpwAkzEy7WvWe1rc6RZ7",
+        "cid": "bafkreigwjjxeeue5ou7gsnclzlngx22spm45gs5ls4rxos7uvinadk4ety",
+        "uri": "ipfs://bafkreigwjjxeeue5ou7gsnclzlngx22spm45gs5ls4rxos7uvinadk4ety"
+      }
+    },
+    {
+      "etapa": "emissor_de_credenciais.did_set",
+      "valores": {
+        "uri": "ipfs://bafkreigwjjxeeue5ou7gsnclzlngx22spm45gs5ls4rxos7uvinadk4ety"
+      },
+      "ok": true,
+      "resultado": {
+        "hash": "64B28A1D351788B0220CDD31298F48C4B46B02B8B2F264755DBA1EA5FD2286D1",
+        "result": "tesSUCCESS"
+      }
+    },
+    {
+      "etapa": "tomador.upload_did",
+      "valores": {},
+      "ok": true,
+      "resultado": {
+        "did": "did:xrpl:0:rnnHty1G2maKhWUkxXqzdov78RPWoQXjRH",
+        "cid": "bafkreigabqhkenmegfd2elygventky5yojsy4unhaginkhkepyoltrgljm",
+        "uri": "ipfs://bafkreigabqhkenmegfd2elygventky5yojsy4unhaginkhkepyoltrgljm"
+      }
+    },
+    {
+      "etapa": "tomador.did_set",
+      "valores": {
+        "uri": "ipfs://bafkreigabqhkenmegfd2elygventky5yojsy4unhaginkhkepyoltrgljm"
+      },
+      "ok": true,
+      "resultado": {
+        "hash": "A466E79022C1F7410DAF20BDE8C43E307873DAF69F7EA051B583D8ED5E208CD8",
+        "result": "tesSUCCESS"
+      }
+    },
+    {
+      "etapa": "tomador.request_credential",
+      "valores": {
+        "credential_type": "PISTIS:CREDIT-ELIG:B:v1"
+      },
+      "ok": false,
+      "erro": "O Verificador não aceita este par (Emissor, CredentialType) em sua política."
+    },
+    {
+      "etapa": "emissor_de_credenciais.register_request (caixa do Emissor, como a rota peer)",
+      "ok": true,
+      "resultado": {
+        "id": "29babf584d134770a12c639c0c59513b"
+      }
+    },
+    {
+      "etapa": "emissor_de_credenciais.issue_credential",
+      "valores": {
+        "request_id": "29babf584d134770a12c639c0c59513b"
+      },
+      "ok": true,
+      "resultado": {
+        "result": "issued",
+        "vc_id": "urn:uuid:29babf58-4d13-4770-a12c-639c0c59513b",
+        "vc_uri": "ipfs://bafkreibbzhlwhwql6x4ihmd4j4vzale652oyeu6u6tkk7zk6v7dqq7yf3e",
+        "status_index": 0,
+        "delivered": {
+          "id": "urn:uuid:29babf58-4d13-4770-a12c-639c0c59513b",
+          "uri": "ipfs://bafkreibbzhlwhwql6x4ihmd4j4vzale652oyeu6u6tkk7zk6v7dqq7yf3e",
+          "subject": "rnnHty1G2maKhWUkxXqzdov78RPWoQXjRH",
+          "credential_type": "PISTIS:CREDIT-ELIG:B:v1"
+        },
+        "revoked_previous": []
+      }
+    },
+    {
+      "etapa": "tomador.request_attestation",
+      "valores": {
+        "vc_id": "urn:uuid:29babf58-4d13-4770-a12c-639c0c59513b"
+      },
+      "ok": true,
+      "resultado": {
+        "result": "delivered",
+        "verifier": "verificador",
+        "presentation_id": "aece5349efc54432a73506966536ea11",
+        "vc_uri": "ipfs://bafkreibbzhlwhwql6x4ihmd4j4vzale652oyeu6u6tkk7zk6v7dqq7yf3e",
+        "vc_id": "urn:uuid:29babf58-4d13-4770-a12c-639c0c59513b"
+      }
+    },
+    {
+      "etapa": "verificador.verify_and_attest",
+      "valores": {
+        "presentation_id": "aece5349efc54432a73506966536ea11"
+      },
+      "ok": false,
+      "erro": "Atestação recusada: O par (Emissor, CredentialType) da VC não consta da política do Verificador."
+    }
+  ],
+  "verificacoes": [
+    {
+      "descricao": "tomador.request_credential recusada (não aceita este par)",
+      "ok": true,
+      "detalhe": "O Verificador não aceita este par (Emissor, CredentialType) em sua política."
+    },
+    {
+      "descricao": "verificador.verify_and_attest recusada (não consta da política do Verificador)",
+      "ok": true,
+      "detalhe": "Atestação recusada: O par (Emissor, CredentialType) da VC não consta da política do Verificador."
+    },
+    {
+      "descricao": "nenhuma Credential do Verificador para o Tomador da VC fora da política",
+      "ok": true,
+      "detalhe": null
+    }
+  ],
+  "objetos": {},
+  "observacoes": [
+    "Context separado (estado, pedidos e caixas próprios) com a seed do papel Emissor trocada pela de um segundo Emissor e a do Tomador por um Tomador novo; Verificador e política são os da execução"
+  ],
+  "inicio": "2026-12-03T02:27:50.131525+00:00",
+  "fim": "2026-12-03T02:27:54.963694+00:00"
+}

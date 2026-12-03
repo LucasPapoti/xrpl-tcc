@@ -1,6 +1,6 @@
 # Serviços Pistis por papel
 
-Um container por papel, a mesma imagem para os quatro. Cada serviço guarda só a própria chave, fala
+Um container por papel, a mesma imagem para os cinco. Cada serviço guarda só a própria chave, fala
 com o próprio nó da rede PoC e conversa com os outros papéis por HTTP. A interface fica no repositório
 [pistis-frontend](https://github.com/brunolima2696/pistis-frontend) e chama a API de cada papel pelo
 navegador.
@@ -11,6 +11,7 @@ navegador.
 | `depositante` | `depositante` | `obs:5005` (observador) | `127.0.0.1:8082` | — |
 | `tomador` | `tomador` | `obs:5005` (observador) | `127.0.0.1:8083` | propostas e avisos de aceite/descarte |
 | `emissor-de-credenciais` | `emissor_de_credenciais` | `obs:5005` (observador) | `127.0.0.1:8084` | pedidos de credencial |
+| `verificador` | `verificador` | `obs:5005` (observador) | `127.0.0.1:8085` | desafios e VPs para atestação |
 
 Todos usam o IPFS `http://ipfs:5001` da rede Docker externa `pistis-network_pistis` (ver `../network`).
 
@@ -42,6 +43,7 @@ Sem `PISTIS_ROLE`, nada muda: um processo com todas as chaves e as trocas por ar
 | Depositante | `https://depositante.76-13-164-141.sslip.io/poc-pistis/api/` |
 | Tomador | `https://tomador.76-13-164-141.sslip.io/poc-pistis/api/` |
 | Emissor de Credenciais | `https://emissor-de-credenciais.76-13-164-141.sslip.io/poc-pistis/api/` |
+| Verificador | `https://verificador.76-13-164-141.sslip.io/poc-pistis/api/` |
 
 - `GET context?role=<papel>` e `POST <papel>/<operação>` (corpo JSON com valores em texto).
 - A API é aberta: qualquer um com a URL opera a demo (XRP de teste, rede privada). Para exigir
@@ -82,7 +84,7 @@ PYTHONPATH=. python deploy/services/fund-accounts.py --amount 1000   # via túne
 
 # 3. Clone na vps e segredos
 ssh vps 'git clone https://github.com/brunolima2696/xrpl-tcc.git ~/xrpl-tcc && mkdir -p -m 700 ~/xrpl-tcc/deploy/services/env'
-scp -p deploy/services/env/{loan_broker,depositante,tomador,emissor_de_credenciais}.env vps:~/xrpl-tcc/deploy/services/env/
+scp -p deploy/services/env/{loan_broker,depositante,tomador,emissor_de_credenciais,verificador}.env vps:~/xrpl-tcc/deploy/services/env/
 ssh vps 'printf "PISTIS_CORS_ORIGINS=https://<site>.netlify.app\n" > ~/xrpl-tcc/deploy/services/.env'
 
 # 4. Na vps: nginx e certificado (pede a senha do sudo)
@@ -91,7 +93,7 @@ sudo cp nginx/pistis-limits.conf /etc/nginx/conf.d/
 sudo cp nginx/pistis-api.conf /etc/nginx/sites-available/pistis-api
 sudo ln -s /etc/nginx/sites-available/pistis-api /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
-sudo certbot --nginx --redirect $(for r in loan-broker depositante tomador emissor-de-credenciais; do printf -- "-d %s.76-13-164-141.sslip.io " $r; done)
+sudo certbot --nginx --redirect $(for r in loan-broker depositante tomador emissor-de-credenciais verificador; do printf -- "-d %s.76-13-164-141.sslip.io " $r; done)
 
 # 5. Primeira subida
 ~/xrpl-tcc/deploy/services/deploy.sh
@@ -103,7 +105,7 @@ O estado de cada papel (estado, caixas, logs, downloads) fica no volume `/data` 
 ## Conferir a separação
 
 ```bash
-for s in loan-broker depositante tomador emissor-de-credenciais; do
+for s in loan-broker depositante tomador emissor-de-credenciais verificador; do
   docker exec pistis-svc-$s sh -c 'env | cut -d= -f1 | grep -E "SEED|KEY" | sort | tr "\n" " "'; echo
 done
 ```

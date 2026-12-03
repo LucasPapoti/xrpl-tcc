@@ -48,3 +48,11 @@ todo.txt
 
 # Segredos por serviço gerados por deploy/services/split-env.py
 /deploy/services/env/
+
+# Registros locais do modelo com Verificador: VCs emitidas e recebidas, atestações
+/data/emissor_de_credenciais/issued.jsonl
+/tests/data/emissor_de_credenciais/issued.jsonl
+/data/*/vcs.jsonl
+/tests/data/*/vcs.jsonl
+/data/verificador/*.jsonl
+/tests/data/verificador/*.jsonl

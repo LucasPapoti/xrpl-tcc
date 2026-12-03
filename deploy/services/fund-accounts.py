@@ -1,4 +1,4 @@
-"""Financia as contas dos quatro papéis a partir da conta gênese, rodando FORA dos serviços.
+"""Financia as contas dos cinco papéis a partir da conta gênese, rodando FORA dos serviços.
 
 A conta gênese não vai para nenhum container: este script lê GENESIS_SEED e os endereços do .env
 local e envia as transações por um nó da rede PoC acessível deste computador (por padrão o túnel
@@ -20,7 +20,7 @@ from src.pistis.infrastructure.ledger import Ledger  # noqa: E402
 from xrpl.wallet import Wallet  # noqa: E402
 
 PROJECT_DIR = Path(__file__).resolve().parents[2]
-ROLES = ("LOAN_BROKER", "DEPOSITANTE", "TOMADOR", "EMISSOR_DE_CREDENCIAIS")
+ROLES = ("LOAN_BROKER", "DEPOSITANTE", "TOMADOR", "EMISSOR_DE_CREDENCIAIS", "VERIFICADOR")
 
 
 def main():

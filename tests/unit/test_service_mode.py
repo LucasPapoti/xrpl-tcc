@@ -14,6 +14,7 @@ from xrpl.core.keypairs import sign
 from xrpl.wallet import Wallet
 
 from src.pistis.application import proposals
+from src.pistis.application.dids import did_id
 from src.pistis.application.common import Context
 from src.pistis.infrastructure.ipfs import IPFS
 from src.pistis.infrastructure.storage.json_store import JsonStore
@@ -22,6 +23,7 @@ from src.xrpl.extensions.codec.pistis import register_pistis_fields
 
 BROKER, BORROWER = Wallet.create(), Wallet.create()
 ISSUER, DEPOSITOR = Wallet.create(), Wallet.create()
+VERIFIER = Wallet.create()
 
 
 class FakeLedger:
@@ -32,8 +34,8 @@ class FakeLedger:
 def service_env(role_wallet, prefix):
     values = {"LOAN_BROKER_ADDRESS": BROKER.address, "TOMADOR_ADDRESS": BORROWER.address,
               "EMISSOR_DE_CREDENCIAIS_ADDRESS": ISSUER.address, "DEPOSITANTE_ADDRESS": DEPOSITOR.address,
-              prefix + "_SEED": role_wallet.seed}
-    for other in ("LOAN_BROKER", "TOMADOR", "EMISSOR_DE_CREDENCIAIS", "DEPOSITANTE", "GENESIS"):
+              "VERIFICADOR_ADDRESS": VERIFIER.address, prefix + "_SEED": role_wallet.seed}
+    for other in ("LOAN_BROKER", "TOMADOR", "EMISSOR_DE_CREDENCIAIS", "DEPOSITANTE", "VERIFICADOR", "GENESIS"):
         if other != prefix:
             values[other + "_SEED"] = ""
     return mock.patch.dict(os.environ, values)
@@ -87,6 +89,53 @@ class ServiceModeTest(unittest.TestCase):
             forged = {**payload, "id": "b" * 32, "transaction": {**tx, "PrincipalRequested": "999000000"}}
             with self.assertRaisesRegex(ValueError, "assinatura"):
                 proposals.receive_proposal(self.ctx, "loan_broker", forged)
+
+    def service_context(self, role):
+        root = Path(self.tmp.name) / role
+        return Context(ledger=FakeLedger(), state=JsonStore(root / "state.json"),
+                       pending=JsonStore(root / "pending.json"), rules_file=root / "rules.json",
+                       log_root=root, role=role, peers=mock.Mock())
+
+    def test_verifier_peer_routes(self):
+        ctx = self.service_context("verificador")
+        with service_env(VERIFIER, "VERIFICADOR"), mock.patch("src.pistis.web.peer.operation_log"):
+            self.assertEqual(ctx.address("verificador"), VERIFIER.address)
+            with self.assertRaisesRegex(ValueError, "não guarda a chave do Emissor"):
+                ctx.wallet("emissor_de_credenciais")
+            for sender, wallet in (("depositante", DEPOSITOR), ("tomador", BORROWER)):
+                holder = did_id(wallet.address)
+                exchange = peer.execute("POST", "challenges", sender, {"holder": holder}, ctx)
+                self.assertEqual(exchange["domain"], did_id(VERIFIER.address))
+                with self.assertRaisesRegex(ValueError, "próprio titular"):
+                    peer.execute("POST", "challenges", sender, {"holder": did_id(ISSUER.address)}, ctx)
+                stored = peer.execute("POST", "presentations", sender,
+                                      {"presentation": {"holder": holder, "type": ["VerifiablePresentation"]}}, ctx)
+                self.assertRegex(stored["presentation_id"], "^[a-f0-9]{32}$")
+            with self.assertRaisesRegex(ValueError, "holder da VP"):
+                peer.execute("POST", "presentations", "tomador",
+                             {"presentation": {"holder": did_id(DEPOSITOR.address)}}, ctx)
+            with self.assertRaises(PermissionError):
+                peer.execute("POST", "presentations", "loan_broker", {"presentation": {}}, ctx)
+            with self.assertRaises(LookupError):
+                peer.execute("POST", "credential-requests", "tomador", {}, ctx)
+            with self.assertRaises(LookupError):
+                peer.execute("POST", "issued-credentials", "emissor_de_credenciais", {}, ctx)
+
+    def test_loan_broker_serves_only_the_borrower(self):
+        ctx = self.service_context("loan_broker")
+        with service_env(BROKER, "LOAN_BROKER"), mock.patch("src.pistis.web.peer.operation_log"):
+            with self.assertRaisesRegex(ValueError, "só recebe desafios e apresentações do Tomador"):
+                peer.execute("POST", "challenges", "depositante", {"holder": did_id(DEPOSITOR.address)}, ctx)
+            exchange = peer.execute("POST", "challenges", "tomador", {"holder": did_id(BORROWER.address)}, ctx)
+            self.assertEqual(exchange["domain"], did_id(BROKER.address))
+
+    def test_vc_delivery_only_from_issuer(self):
+        with service_env(BORROWER, "TOMADOR"), mock.patch("src.pistis.web.peer.operation_log"):
+            with self.assertRaises(PermissionError):
+                peer.execute("POST", "issued-credentials", "verificador", {}, self.ctx)
+            with self.assertRaisesRegex(ValueError, "EMISSOR_DE_CREDENCIAIS_ADDRESS"):
+                peer.execute("POST", "issued-credentials", "emissor_de_credenciais",
+                             {"issuer": VERIFIER.address}, self.ctx)
 
     def test_ipfs_hosts(self):
         IPFS("http://127.0.0.1:5001")

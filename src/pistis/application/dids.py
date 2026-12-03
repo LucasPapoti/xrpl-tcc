@@ -18,6 +18,9 @@ from src.pistis.infrastructure.storage.json_store import JsonStore
 DID_CONTEXT = ["https://www.w3.org/ns/did/v1", "https://w3id.org/security/multikey/v1"]
 HOLDER_ROLES = ("tomador", "depositante")
 METHODOLOGY_SERVICE = "urn:pistis:service:methodology"
+# W3C Bitstring Status List of the Issuer's VCs, published on IPFS (see status_list.py).
+STATUS_LIST_SERVICE = "urn:pistis:service:status-list"
+STATUS_LIST_FRAGMENT = "#status-list"
 SIGNING_KEY = "#key-1"
 ENCRYPTION_KEY = "#key-x25519"
 PRIVATE_FIELDS = ("d", "seed", "privatekey", "private_key", "master_seed",
@@ -104,6 +107,25 @@ def methodology_uri(document):
     raise ValueError("O DID do Emissor não referencia uma metodologia.")
 
 
+def status_list_service(document):
+    target = f"{document.get('id')}{STATUS_LIST_FRAGMENT}"
+    for service in document.get("service", []):
+        if isinstance(service, dict) and (absolute(document.get("id"), service.get("id")) == target
+                                          or service.get("type") == STATUS_LIST_SERVICE):
+            return service
+    return None
+
+
+def status_list_uri(document):
+    """ipfs:// URI of the Issuer's current status list, from the #status-list service of its DID."""
+    service = status_list_service(document)
+    uri = service.get("serviceEndpoint") if service else None
+    if not isinstance(uri, str):
+        raise ValueError("O DID do Emissor não referencia uma lista de status.")
+    cid_from_uri(uri)
+    return uri
+
+
 def check_did_document(document, account, role=None):
     """Structural checks of the Pistis DID format; #key-1 must be the account's Ed25519 key."""
     public_document(document)
@@ -124,6 +146,8 @@ def check_did_document(document, account, role=None):
         verification_key(document, "keyAgreement")
     if role == "emissor_de_credenciais":
         methodology_uri(document)
+        if status_list_service(document) is not None:
+            status_list_uri(document)
     return document
 
 
@@ -151,6 +175,10 @@ def build_did_document(ctx, role):
             raise ValueError("Publique a metodologia antes de gerar o DID do Emissor.")
         document["service"] = [{"id": identifier + "#metodologia", "type": METHODOLOGY_SERVICE,
                                 "serviceEndpoint": uri}]
+        status_uri = ctx.state.read().get("status_list_uri")
+        if status_uri:
+            document["service"].append({"id": identifier + STATUS_LIST_FRAGMENT, "type": STATUS_LIST_SERVICE,
+                                        "serviceEndpoint": status_uri})
     return document
 
 
@@ -185,9 +213,14 @@ def upload_did(ctx, role, values):
     if values.get("did_document"):
         document = document_json(values["did_document"])
         if role == "emissor_de_credenciais":
+            state = ctx.state.read()
             for service in document.get("service", []):
                 if isinstance(service, dict) and service.get("serviceEndpoint") == "ipfs://CID_METODOLOGIA":
-                    service["serviceEndpoint"] = ctx.state.read().get("methodology_uri", "")
+                    service["serviceEndpoint"] = state.get("methodology_uri", "")
+                if isinstance(service, dict) and service.get("serviceEndpoint") == "ipfs://CID_STATUS_LIST":
+                    if not state.get("status_list_uri"):
+                        raise ValueError("Publique a lista de status antes de usar ipfs://CID_STATUS_LIST no DID.")
+                    service["serviceEndpoint"] = state["status_list_uri"]
     else:
         document = build_did_document(ctx, role)
     check_did_document(document, ctx.address(role), role)
@@ -270,6 +303,13 @@ def consult_issuer(ctx, role, values):
     return result
 
 
+def publish_status_list(ctx, role, values):
+    # Imported here: status_list imports this module, so a top-level import would be circular.
+    from src.pistis.application import status_list
+    return status_list.publish_status_list(ctx, role, values)
+
+
 OPERATIONS = {"generate_did": generate_did, "upload_did": upload_did, "did_set": did_set,
               "consult_did": consult_did, "download_did": download_did,
-              "upload_methodology": upload_methodology, "consult_issuer": consult_issuer}
+              "upload_methodology": upload_methodology, "consult_issuer": consult_issuer,
+              "publish_status_list": publish_status_list}

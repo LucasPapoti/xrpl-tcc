@@ -1,7 +1,7 @@
 """Depositor use cases."""
 
 from src.pistis.application.common import drops
-from src.pistis.application import credentials
+from src.pistis.application import credentials, presentations
 
 
 def accept_credential(ctx, values):
@@ -18,6 +18,15 @@ def pending_credentials(ctx, values):
 
 def active_credentials(ctx, values):
     return credentials.list_credentials(ctx, "depositante", True)
+
+
+def request_attestation(ctx, values):
+    """Present the received VC to the Verifier, which then issues the on-ledger Credential."""
+    return presentations.present_credential(ctx, "depositante", values, verifier="verificador")
+
+
+def list_vcs(ctx, values):
+    return credentials.list_vcs(ctx, "depositante")
 
 
 def liquidity(ctx, values, tx_type):

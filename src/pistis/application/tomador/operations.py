@@ -24,6 +24,15 @@ def present_credential(ctx, values):
     return presentations.present_credential(ctx, "tomador", values)
 
 
+def request_attestation(ctx, values):
+    """Present the received VC to the Verifier, which then issues the on-ledger Credential."""
+    return presentations.present_credential(ctx, "tomador", values, verifier="verificador")
+
+
+def list_vcs(ctx, values):
+    return credentials.list_vcs(ctx, "tomador")
+
+
 def consult_vault(ctx, values):
     return credentials.consult_vault(ctx, values)
 

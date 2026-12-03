@@ -30,6 +30,7 @@ x-env: &env
   PISTIS_PEER_DEPOSITANTE_URL: http://depositante:8090
   PISTIS_PEER_TOMADOR_URL: http://tomador:8090
   PISTIS_PEER_EMISSOR_DE_CREDENCIAIS_URL: http://emissor-de-credenciais:8090
+  PISTIS_PEER_VERIFICADOR_URL: http://verificador:8090
 
 services:
   loan-broker:
@@ -90,6 +91,19 @@ services:
     ports: ["127.0.0.1:8084:8080"]
     volumes: [emissor-de-credenciais-data:/data]
 
+  verificador:
+    <<: *service
+    container_name: pistis-svc-verificador
+    hostname: verificador
+    env_file: [env/verificador.env]
+    environment:
+      <<: *env
+      PISTIS_ROLE: verificador
+      PISTIS_JSON_RPC_URL: http://obs:5005
+      PISTIS_ALLOWED_HOSTS: 127.0.0.1:8085,localhost:8085,verificador.${PISTIS_PUBLIC_DOMAIN:-76-13-164-141.sslip.io}
+    ports: ["127.0.0.1:8085:8080"]
+    volumes: [verificador-data:/data]
+
 networks:
   pistis:
     external: true
@@ -100,3 +114,4 @@ volumes:
   depositante-data:
   tomador-data:
   emissor-de-credenciais-data:
+  verificador-data:

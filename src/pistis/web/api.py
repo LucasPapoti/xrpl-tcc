@@ -5,6 +5,7 @@ from src.pistis.application.loan_broker import operations as broker
 from src.pistis.application.depositante import operations as depositante
 from src.pistis.application.tomador import operations as tomador
 from src.pistis.application.emissor_de_credenciais import operations as issuer
+from src.pistis.application.verificador import operations as verifier
 from src.pistis.application import credentials, dids
 from src.pistis.infrastructure.config import settings
 from src.pistis.infrastructure.ledger import LedgerError
@@ -12,7 +13,8 @@ from src.pistis.infrastructure.audit import capture_result, operation_log
 from src.pistis.infrastructure.storage.json_store import JsonLinesStore
 
 LOCK = Lock()
-ROLE_NAMES = {"loan-broker": "loan_broker", "depositante": "depositante", "tomador": "tomador", "emissor-de-credenciais": "emissor_de_credenciais"}
+ROLE_NAMES = {"loan-broker": "loan_broker", "depositante": "depositante", "tomador": "tomador",
+              "emissor-de-credenciais": "emissor_de_credenciais", "verificador": "verificador"}
 OPERATIONS = {
     "loan-broker": {name: getattr(broker, name) for name in (
         "create_depositante_domain", "create_tomador_domain", "create_private_vault",
@@ -22,9 +24,20 @@ OPERATIONS = {
         "consult_rules", "save_rules", "list_proposals", "accept_proposal",
         "issue_challenge", "verify_presentation", "list_presentations",
     )},
-    "depositante": {name: getattr(depositante, name) for name in ("request_credential", "pending_credentials", "active_credentials", "accept_credential", "deposit", "withdraw", "consult_vault")},
-    "tomador": {name: getattr(tomador, name) for name in ("request_credential", "pending_credentials", "active_credentials", "accept_credential", "present_credential", "sign_submit_loan", "prepare_loan", "list_proposals", "discard_proposal", "pay_loan", "consult_loan", "consult_vault", "delete_loan")},
+    "depositante": {name: getattr(depositante, name) for name in (
+        "request_credential", "list_vcs", "request_attestation", "pending_credentials", "active_credentials",
+        "accept_credential", "deposit", "withdraw", "consult_vault",
+    )},
+    "tomador": {name: getattr(tomador, name) for name in (
+        "request_credential", "list_vcs", "request_attestation", "pending_credentials", "active_credentials",
+        "accept_credential", "present_credential", "sign_submit_loan", "prepare_loan", "list_proposals",
+        "discard_proposal", "pay_loan", "consult_loan", "consult_vault", "delete_loan",
+    )},
     "emissor-de-credenciais": {name: getattr(issuer, name) for name in ("list_requests", "consult_request", "download_vp", "issue_credential", "revoke_credential", "consult_credentials")},
+    "verificador": {name: getattr(verifier, name) for name in (
+        "issue_challenge", "list_presentations", "verify_and_attest", "list_attestations",
+        "sync_attestations", "revoke_attestation", "consult_policy",
+    )},
 }
 
 
@@ -56,7 +69,7 @@ def _execute(role, operation, values, ctx):
             root, name = ctx.log_root, ROLE_NAMES[role]
         elif source == "tests":
             root = settings.PROJECT_DIR / "tests" / "data"
-            name = {"loan-broker": "loan_broker", "tomador": "tomador", "depositante": "depositante", "emissor-de-credenciais": "emissor_de_credenciais"}[role]
+            name = ROLE_NAMES[role]
         else:
             raise ValueError("Origem de logs inválida.")
         return {"source": source, "entries": JsonLinesStore(root / name / "logfile.jsonl").read()}
@@ -76,6 +89,18 @@ def account_identity(ctx, role, account, state):
             "did_uri": published.get("uri", ""), "vc_uris": [], "credentials_status": ""}
     if role == "emissor-de-credenciais":
         info["methodology_uri"] = state.get("methodology_uri", "")
+    if role in ("depositante", "tomador"):
+        # VCs received from the Issuer: the holder's local record, not the ledger.
+        info["credentials"] = []
+        try:
+            info["vc_uris"] = credentials.received_vcs(ctx, ROLE_NAMES[role])
+        except (ValueError, OSError, KeyError):
+            info["credentials_status"] = "Não foi possível ler as VCs recebidas."
+    if role == "verificador":
+        try:
+            info["attestations_count"] = len(verifier.store(ctx, "attestations.jsonl").read())
+        except (ValueError, OSError):
+            info["attestations_count"] = None
     try:
         ledger_hash, close_time = credentials.snapshot(ctx)
         result = ctx.ledger.rpc("account_objects", account=account, type="did", ledger_hash=ledger_hash)
@@ -91,12 +116,13 @@ def account_identity(ctx, role, account, state):
         return info
     if role in ("depositante", "tomador"):
         try:
-            info["vc_uris"] = [credentials.describe_credential(obj, close_time)
-                               for obj in credentials.account_credentials(ctx, account, ledger_hash)
-                               if obj.get("Subject") == account and obj.get("URI")]
-            info["credentials_status"] = "Nenhuma VC referenciada no ledger."
+            info["credentials"] = [credentials.describe_credential(obj, close_time)
+                                   for obj in credentials.account_credentials(ctx, account, ledger_hash)
+                                   if obj.get("Subject") == account]
+            if not info["credentials"]:
+                info["credentials_status"] = info["credentials_status"] or "Nenhuma Credential no ledger para esta conta."
         except (LedgerError, ValueError, KeyError):
-            info["credentials_status"] = "Não foi possível consultar as VCs no ledger."
+            info["credentials_status"] = "Não foi possível consultar as Credentials no ledger."
     return info
 
 

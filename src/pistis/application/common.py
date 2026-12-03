@@ -47,14 +47,15 @@ def proposal_id(transaction):
     return hashlib.sha256(json.dumps(transaction, sort_keys=True).encode("utf-8")).hexdigest()
 
 
-def policy_pairs(rules, role):
-    issuers = rules[role]["issuers"]
+def issuer_pairs(issuers, field, source):
+    """Validated (issuer address, CredentialType) pairs from [{field: address, "credentialTypes": [...]}]."""
     if not isinstance(issuers, list) or not issuers:
-        raise ValueError("Configure ao menos um emissor para cada papel.")
+        raise ValueError(f"Configure ao menos um emissor em {source}.")
     pairs = []
     for issuer in issuers:
-        if not isinstance(issuer.get("address"), str) or not is_valid_classic_address(issuer["address"]):
-            raise ValueError("Endereço do emissor inválido em rules.json.")
+        if (not isinstance(issuer, dict) or not isinstance(issuer.get(field), str)
+                or not is_valid_classic_address(issuer[field])):
+            raise ValueError(f"Endereço do emissor inválido em {source}.")
         kinds = issuer.get("credentialTypes")
         if not isinstance(kinds, list) or not kinds:
             raise ValueError("Informe ao menos um tipo por emissor.")
@@ -62,24 +63,41 @@ def policy_pairs(rules, role):
             if not isinstance(kind, str):
                 raise ValueError("Tipos de credencial devem ser textos.")
             text_hex(kind)
-            pair = (issuer["address"], kind)
+            pair = (issuer[field], kind)
             if pair not in pairs:
                 pairs.append(pair)
     return pairs
 
 
+def policy_pairs(rules, role):
+    issuers = rules[role]["issuers"]
+    if not isinstance(issuers, list) or not issuers:
+        raise ValueError("Configure ao menos um emissor para cada papel.")
+    return issuer_pairs(issuers, "address", "rules.json")
+
+
+def verifier_pairs(policy):
+    """Pairs of the Verifier policy {"version": 1, "accepted": [{"issuer": ..., "credentialTypes": [...]}]}."""
+    if not isinstance(policy, dict) or policy.get("version") != 1:
+        raise ValueError("A política do Verificador deve ter version 1.")
+    return issuer_pairs(policy.get("accepted"), "issuer", "politica.json do Verificador")
+
+
 # Loan Broker state that the other roles read through the peer API in service mode.
 PUBLIC_STATE_KEYS = ("depositante_domain_id", "tomador_domain_id", "vault_id", "loan_broker_id", "loan_id")
 ROLE_OF = {"loan_broker": "do Loan Broker", "depositante": "do Depositante", "tomador": "do Tomador",
-           "emissor_de_credenciais": "do Emissor de Credenciais", "genesis": "da conta gênese"}
+           "emissor_de_credenciais": "do Emissor de Credenciais", "verificador": "do Verificador",
+           "genesis": "da conta gênese"}
 
 
 class Context:
-    def __init__(self, ledger=None, state=None, pending=None, rules_file=None, log_root=None, role=None, peers=None):
+    def __init__(self, ledger=None, state=None, pending=None, rules_file=None, log_root=None, role=None, peers=None,
+                 policy_file=None):
         self.ledger = ledger or Ledger(settings.JSON_RPC_URL)
         self.state = state or JsonStore(settings.STATE_FILE)
         self.pending = pending or JsonStore(settings.PENDING_LOAN_FILE)
         self.rules_file = rules_file or settings.RULES_FILE
+        self.policy_file = policy_file or settings.VERIFIER_POLICY_FILE
         self.log_root = log_root or settings.DATA_DIR
         self.requests = JsonLinesStore(self.log_root / "emissor_de_credenciais" / "pending.jsonl")
         self.proposals = JsonLinesStore(self.state.path.parent / "proposals.jsonl")
@@ -148,6 +166,16 @@ class Context:
 
     def pairs(self, role):
         return policy_pairs(self.rules(), role)
+
+    def verifier_policy(self):
+        """(Credential Issuer, CredentialType) pairs accepted by the Verifier (its own politica.json)."""
+        try:
+            policy = json.loads(self.policy_file.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            raise ValueError(f"Política do Verificador ausente: {self.policy_file}.") from None
+        except ValueError:
+            raise ValueError("A política do Verificador não é um JSON válido.") from None
+        return verifier_pairs(policy)
 
     def credential_type(self, role, issuer):
         for account, kind in self.pairs(role):

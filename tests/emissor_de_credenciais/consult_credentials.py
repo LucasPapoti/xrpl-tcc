@@ -1,15 +1,11 @@
-import json
+from tests.utils.did import run
 
-from tests.utils.common import address, rpc, logged_operation
-
-EMISSOR_DE_CREDENCIAIS_ADDRESS = None
+ROLE = "tomador"  # "depositante" or "tomador".
 
 
-@logged_operation("emissor_de_credenciais", "consult_credentials")
 def main():
-    result = rpc("account_objects", account=EMISSOR_DE_CREDENCIAIS_ADDRESS or address("emissor_de_credenciais"),
-                 type="credential", ledger_index="validated")
-    print(json.dumps(result, indent=2))
+    # VCs issued by this Issuer to ROLE, with status (active, revoked or expired) and the status list URI.
+    run("emissor_de_credenciais", "consult_credentials", {"subject_role": ROLE})
 
 
 if __name__ == "__main__":

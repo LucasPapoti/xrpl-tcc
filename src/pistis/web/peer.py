@@ -10,11 +10,14 @@ from src.pistis.application.common import Context
 from src.pistis.infrastructure.audit import operation_log
 
 ROUTES = {
-    ("GET", "state"): (("loan_broker",), ("depositante", "tomador", "emissor_de_credenciais"),
+    ("GET", "state"): (("loan_broker",), ("depositante", "tomador", "emissor_de_credenciais", "verificador"),
                        lambda ctx, sender, payload: ctx.broker_public()),
     ("POST", "credential-requests"): (("emissor_de_credenciais",), ("depositante", "tomador"), credentials.receive_request),
-    ("POST", "challenges"): (("loan_broker",), ("tomador",), presentations.peer_challenge),
-    ("POST", "presentations"): (("loan_broker",), ("tomador",), presentations.receive_presentation),
+    ("POST", "issued-credentials"): (("depositante", "tomador"), ("emissor_de_credenciais",), credentials.receive_vc),
+    # The handlers narrow the senders per verifier: the Loan Broker serves only the Tomador.
+    ("POST", "challenges"): (("loan_broker", "verificador"), ("depositante", "tomador"), presentations.peer_challenge),
+    ("POST", "presentations"): (("loan_broker", "verificador"), ("depositante", "tomador"),
+                                presentations.receive_presentation),
     ("POST", "proposals"): (("loan_broker", "tomador"), ("loan_broker", "tomador"), proposals.receive_proposal),
     ("POST", "proposals/status"): (("loan_broker", "tomador"), ("loan_broker", "tomador"), proposals.receive_status),
 }

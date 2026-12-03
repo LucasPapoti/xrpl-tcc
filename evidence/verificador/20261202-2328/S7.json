@@ -1,0 +1,156 @@
+{
+  "id": "S7",
+  "descricao": "Credential emitida direto por quem não está no domínio",
+  "passou": true,
+  "erro": null,
+  "contas": {
+    "emissor_de_credenciais": {
+      "address": "rEb1Fqig7YsbuYmjoqGy51CVVug6H2TDmi",
+      "public_key": "ED6921F61C554978B5278853E841327E741CEAE45F7BD8307FF201545788C49685"
+    },
+    "verificador": {
+      "address": "rQsztQUaMoNGFP2gmjcfSQWt9zGccwH4qa",
+      "public_key": "EDFE559E3EF6DEE7117B5530EA72F312D80F8E8A25F93E0AE31D0A6161FD0D981D"
+    },
+    "loan_broker": {
+      "address": "rELLRTttKW2i46tofuS9wD3aKmGq9FRkjo",
+      "public_key": "ED92E39336D50590F9768362D4C12B577578F0F3F5F1899CC51BD9A509CBD4AF27"
+    },
+    "depositante": {
+      "address": "rL8u5QDqrVjPBoRwAiyZ6QCdTuMZVyCAJW",
+      "public_key": "ED3EE7DF334535EDF8EF1B9678A817E6AEF033BA0055CEE41BBDF7DF39EAB608F7"
+    },
+    "tomador": {
+      "address": "rPrtuG8xBcqHbyX9dQdeeDLeeqgUF4uX9S",
+      "public_key": "ED4393DEB548A7A424D846E78F044E9566A95A003E0D949FB8B4E32F17BCB45310"
+    },
+    "emissor_fora_da_politica": {
+      "address": "rnEi2wgi89cGeowpwAkzEy7WvWe1rc6RZ7",
+      "public_key": "EDE813FF81662C50AAD06142B0B462311136D3FA80A34F359B101D09A4589D115E"
+    },
+    "tomador_s6": {
+      "address": "rnnHty1G2maKhWUkxXqzdov78RPWoQXjRH",
+      "public_key": "EDA35C6015A8424E52810737E1601DDFFBF7E10C4B3B1461F7317418B062F115C4"
+    },
+    "tomador_s7": {
+      "address": "rPbLZVN56kJQPq7U1mGKqwyLS2RLT57wkq",
+      "public_key": "ED5EEEE22770996B3D4B766D333B4F881EB08091650F7F21A7E063218F66ADA709"
+    }
+  },
+  "etapas": [
+    {
+      "etapa": "gênese financia tomador_s7",
+      "direta": true,
+      "hash": "A6E59F739FC083F1ED40C28F80770BE030935B48088CC38B6A3714BE6D03E4B8",
+      "codigo": "tesSUCCESS"
+    },
+    {
+      "etapa": "Emissor emite CredentialCreate direto para tomador_s7",
+      "direta": true,
+      "tipo": "CredentialCreate",
+      "conta": "rEb1Fqig7YsbuYmjoqGy51CVVug6H2TDmi",
+      "hash": "9D217287546C1B9B4810F9DDEE33EC3C1A7671AF3A5B7EF433D9573A3D1840C9",
+      "codigo": "tesSUCCESS"
+    },
+    {
+      "etapa": "tomador_s7 aceita a Credential do Emissor",
+      "direta": true,
+      "tipo": "CredentialAccept",
+      "conta": "rPbLZVN56kJQPq7U1mGKqwyLS2RLT57wkq",
+      "hash": "D395816B872CC1720EAA078D04EF30E109F13F6BFE378697DEBF57D621D7BDED",
+      "codigo": "tesSUCCESS"
+    },
+    {
+      "etapa": "LoanSet sem o gate com Credential do Emissor",
+      "direta": true,
+      "tipo": "LoanSet",
+      "conta": "rELLRTttKW2i46tofuS9wD3aKmGq9FRkjo",
+      "contraparte": "rPbLZVN56kJQPq7U1mGKqwyLS2RLT57wkq",
+      "hash": "D386A84ABA33AD2140231651F4C83EF6F9866E306755DCC300B777937B588776",
+      "codigo": "tecNO_PERMISSION"
+    }
+  ],
+  "verificacoes": [
+    {
+      "descricao": "Credential do Emissor (fora do domínio) aceita no ledger",
+      "ok": true,
+      "detalhe": {
+        "CredentialType": "5049535449533A4352454449542D454C49473A423A7631",
+        "Flags": 65536,
+        "Issuer": "rEb1Fqig7YsbuYmjoqGy51CVVug6H2TDmi",
+        "IssuerNode": "0",
+        "LedgerEntryType": "Credential",
+        "PreviousTxnID": "D395816B872CC1720EAA078D04EF30E109F13F6BFE378697DEBF57D621D7BDED",
+        "PreviousTxnLgrSeq": 191746,
+        "Subject": "rPbLZVN56kJQPq7U1mGKqwyLS2RLT57wkq",
+        "SubjectNode": "0",
+        "index": "19D940FD7194BDE26F2FA0D1CC94B738571976AE74518E1527CA52B346B87428"
+      }
+    },
+    {
+      "descricao": "domínio de Tomadores não lista o Emissor",
+      "ok": true,
+      "detalhe": [
+        {
+          "issuer": "rQsztQUaMoNGFP2gmjcfSQWt9zGccwH4qa",
+          "credential_type": "PISTIS:CREDIT-ELIG:A:v1",
+          "credential_type_hex": "5049535449533A4352454449542D454C49473A413A7631"
+        },
+        {
+          "issuer": "rQsztQUaMoNGFP2gmjcfSQWt9zGccwH4qa",
+          "credential_type": "PISTIS:CREDIT-ELIG:B:v1",
+          "credential_type_hex": "5049535449533A4352454449542D454C49473A423A7631"
+        },
+        {
+          "issuer": "rQsztQUaMoNGFP2gmjcfSQWt9zGccwH4qa",
+          "credential_type": "PISTIS:CREDIT-ELIG:C:v1",
+          "credential_type_hex": "5049535449533A4352454449542D454C49473A433A7631"
+        }
+      ]
+    },
+    {
+      "descricao": "LoanSet sem o gate com Credential do Emissor: ledger recusa com código tec (tecNO_PERMISSION)",
+      "ok": true,
+      "detalhe": "tecNO_PERMISSION"
+    },
+    {
+      "descricao": "LoanSet sem o gate com Credential do Emissor: nenhum Loan criado",
+      "ok": true,
+      "detalhe": {
+        "saldo_tomador_drops": 999999990,
+        "loans_do_tomador": []
+      }
+    },
+    {
+      "descricao": "LoanSet sem o gate com Credential do Emissor: principal não transferido ao Tomador",
+      "ok": true,
+      "detalhe": {
+        "antes": {
+          "saldo_tomador_drops": 999999990,
+          "loans_do_tomador": []
+        },
+        "depois": {
+          "saldo_tomador_drops": 999999990,
+          "loans_do_tomador": []
+        }
+      }
+    }
+  ],
+  "objetos": {
+    "LoanSet sem o gate com Credential do Emissor": {
+      "codigo": "tecNO_PERMISSION",
+      "hash": "D386A84ABA33AD2140231651F4C83EF6F9866E306755DCC300B777937B588776",
+      "antes": {
+        "saldo_tomador_drops": 999999990,
+        "loans_do_tomador": []
+      },
+      "depois": {
+        "saldo_tomador_drops": 999999990,
+        "loans_do_tomador": []
+      }
+    }
+  },
+  "observacoes": [],
+  "inicio": "2026-12-03T02:27:54.963694+00:00",
+  "fim": "2026-12-03T02:28:02.444947+00:00"
+}

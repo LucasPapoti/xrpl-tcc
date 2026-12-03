@@ -12,6 +12,7 @@ COPY src/ src/
 COPY data/rules.json data/rules.json
 COPY data/emissor_de_credenciais/metodologia-emissor-de-credenciais.json data/emissor_de_credenciais/
 COPY data/emissor_de_credenciais/regras/ data/emissor_de_credenciais/regras/
+COPY data/verificador/politica.json data/verificador/politica.json
 
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin pistis \
     && mkdir /data && chown pistis /data

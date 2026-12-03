@@ -30,6 +30,7 @@ ROLE_SEEDS = {
     "tomador": "TOMADOR_SEED",
     "depositante": "DEPOSITANTE_SEED",
     "emissor_de_credenciais": "EMISSOR_DE_CREDENCIAIS_SEED",
+    "verificador": "VERIFICADOR_SEED",
     "genesis": "GENESIS_SEED",
 }
 

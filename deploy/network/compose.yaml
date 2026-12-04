@@ -7,7 +7,7 @@ name: pistis-network
 # RPC só em 127.0.0.1 do host: val-1 5005, obs 5035, IPFS 5001.
 
 x-node: &node
-  image: ${XRPLD_IMAGE:-ghcr.io/brunolima2696/xrpld@sha256:8a254dc584618fe74b79ba50bca1067269a5afc6ec7ec53ad7f730bf31a71e29}
+  image: ${XRPLD_IMAGE:-ghcr.io/brunolima2696/xrpld@sha256:289c42c4a56c99e77e9d2c1af282a560d9dcbc01a0b51676c6d98641c24b5622}
   restart: unless-stopped
   # Primeira subida: XRPLD_BOOT=--start (ledger gênese). Depois: --load (padrão).
   command: ["--conf=/etc/xrpld/xrpld.cfg", "${XRPLD_BOOT:---load}"]

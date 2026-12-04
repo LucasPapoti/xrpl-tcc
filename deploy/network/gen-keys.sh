@@ -8,7 +8,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 
 PROFILE="${1:?uso: ./gen-keys.sh baseline}"
-IMAGE="${XRPLD_IMAGE:-ghcr.io/brunolima2696/xrpld@sha256:8a254dc584618fe74b79ba50bca1067269a5afc6ec7ec53ad7f730bf31a71e29}"
+IMAGE="${XRPLD_IMAGE:-ghcr.io/brunolima2696/xrpld@sha256:289c42c4a56c99e77e9d2c1af282a560d9dcbc01a0b51676c6d98641c24b5622}"
 case "$PROFILE" in
   baseline) NETWORK_ID=778; VALIDATORS=(val-1 val-2 val-3); OBSERVERS=() ;;
   *) echo "perfil desconhecido: $PROFILE" >&2; exit 1 ;;

@@ -1,7 +1,7 @@
 # Rede da PoC (network_id 777): um validador por máquina, quórum 4 de 5.
 # nó     IP público       máquina
 val-1    76.13.164.141    vps (também roda obs e IPFS)
-val-2    52.15.142.137    AWS
-val-3    3.143.246.46     AWS
-val-4    18.117.153.2     AWS
-val-5    18.216.198.51    AWS
+val-2    18.119.128.220   AWS
+val-3    3.145.15.17      AWS
+val-4    18.217.122.182   AWS
+val-5    18.191.157.229   AWS

@@ -4,7 +4,7 @@ name: pistis-network
 # Nesta máquina (vps): val-1, o observador obs (lido pelos serviços) e o IPFS.
 # Os outros validadores sobem com compose.validator.yaml na própria máquina.
 # Porta de peer 51235 publicada no host e restrita aos IPs da rede pelo firewall (firewall/).
-# RPC só em 127.0.0.1 do host: val-1 5005, obs 5035, IPFS 5001.
+# RPC só em 127.0.0.1 do host: val-1 5005, obs 5035, IPFS 5001. IPFS público na porta 4001 (swarm).
 
 x-node: &node
   image: ${XRPLD_IMAGE:-ghcr.io/brunolima2696/xrpld@sha256:8a254dc584618fe74b79ba50bca1067269a5afc6ec7ec53ad7f730bf31a71e29}
@@ -44,12 +44,16 @@ services:
   ipfs:
     image: ipfs/kubo:v0.40.1
     container_name: pistis-ipfs
-    command: ["daemon", "--offline", "--migrate=true"]
+    # Nó público: troca blocos com a rede IPFS pela porta 4001; os CIDs gravados no ledger
+    # podem ser abertos em qualquer gateway (ipfs.io, dweb.link). A API (5001) continua privada.
+    command: ["daemon", "--migrate=true"]
     restart: unless-stopped
     cpus: 0.4
     mem_limit: 768m
     networks: [pistis]
-    ports: ["127.0.0.1:5001:5001"]
+    environment:
+      IPFS_PUBLIC_IP: ${IPFS_PUBLIC_IP:-76.13.164.141}
+    ports: ["127.0.0.1:5001:5001", "4001:4001/tcp", "4001:4001/udp"]
     volumes: [ipfs-data:/data/ipfs, ./ipfs-init.sh:/container-init.d/001-local.sh:ro]
     healthcheck:
       test: ["CMD", "ipfs", "--api=/ip4/127.0.0.1/tcp/5001", "id"]

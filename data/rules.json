@@ -3,7 +3,7 @@
   "depositante": {
     "issuers": [
       {
-        "address": "r4MjPAkEhUgujgEjBbLVWcRWucqUCo7HT9",
+        "address": "r9jbcd4WCH6kJe3hem2HZGWbQLMZ7FfNL5",
         "credentialTypes": [
           "PISTIS:DEPOSITOR:v1"
         ]
@@ -13,7 +13,7 @@
   "tomador": {
     "issuers": [
       {
-        "address": "r4MjPAkEhUgujgEjBbLVWcRWucqUCo7HT9",
+        "address": "r9jbcd4WCH6kJe3hem2HZGWbQLMZ7FfNL5",
         "credentialTypes": [
           "PISTIS:CREDIT-ELIG:A:v1",
           "PISTIS:CREDIT-ELIG:B:v1",

@@ -21,6 +21,8 @@ METHODOLOGY_SERVICE = "urn:pistis:service:methodology"
 # W3C Bitstring Status List of the Issuer's VCs, published on IPFS (see status_list.py).
 STATUS_LIST_SERVICE = "urn:pistis:service:status-list"
 STATUS_LIST_FRAGMENT = "#status-list"
+VERIFIER_POLICY_SERVICE = "urn:pistis:service:verifier-policy"
+VERIFIER_POLICY_FRAGMENT = "#politica"
 SIGNING_KEY = "#key-1"
 ENCRYPTION_KEY = "#key-x25519"
 PRIVATE_FIELDS = ("d", "seed", "privatekey", "private_key", "master_seed",
@@ -126,6 +128,13 @@ def status_list_uri(document):
     return uri
 
 
+def verifier_policy_uri(document):
+    for service in document.get("service", []):
+        if isinstance(service, dict) and service.get("type") == VERIFIER_POLICY_SERVICE:
+            return service["serviceEndpoint"]
+    raise ValueError("O DID do Verificador não referencia uma política.")
+
+
 def check_did_document(document, account, role=None):
     """Structural checks of the Pistis DID format; #key-1 must be the account's Ed25519 key."""
     public_document(document)
@@ -148,6 +157,8 @@ def check_did_document(document, account, role=None):
         methodology_uri(document)
         if status_list_service(document) is not None:
             status_list_uri(document)
+    if role == "verificador":
+        verifier_policy_uri(document)
     return document
 
 
@@ -179,6 +190,12 @@ def build_did_document(ctx, role):
         if status_uri:
             document["service"].append({"id": identifier + STATUS_LIST_FRAGMENT, "type": STATUS_LIST_SERVICE,
                                         "serviceEndpoint": status_uri})
+    if role == "verificador":
+        uri = ctx.state.read().get("verifier_policy_uri")
+        if not uri:
+            raise ValueError("Publique a política antes de gerar o DID do Verificador.")
+        document["service"] = [{"id": identifier + VERIFIER_POLICY_FRAGMENT, "type": VERIFIER_POLICY_SERVICE,
+                                "serviceEndpoint": uri}]
     return document
 
 

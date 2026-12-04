@@ -121,6 +121,7 @@ class AttestationCase(unittest.TestCase):
         catalog = json.loads(methodology.CATALOG_FILE.read_text(encoding="utf-8"))
         cid, rules = methodology.publish(self.ctx.ipfs, catalog)
         self.ctx.state.update(methodology_uri="ipfs://" + cid, methodology_rules=rules)
+        self.published_policy = verifier.publish_policy(self.ctx, {})
         self.documents = {WALLETS[role].address: dids.build_did_document(self.ctx, role) for role in WALLETS}
         self.patches = [
             mock.patch.object(dids, "resolve", lambda ctx, account: {"document": copy.deepcopy(self.documents[account])}),
@@ -376,6 +377,27 @@ class LoanBrokerTest(AttestationCase):
         with mock.patch.object(status_list, "check_entry", return_value=None):
             with self.assertRaisesRegex(ValueError, "deixou de valer: Não há Credential"):
                 self.gate(transaction)
+
+
+class VerifierPolicyTest(AttestationCase):
+    def test_did_points_to_published_policy(self):
+        document = self.documents[WALLETS["verificador"].address]
+        uri = dids.verifier_policy_uri(document)
+        self.assertEqual(uri, self.published_policy["uri"])
+        self.assertEqual(self.ctx.ipfs.get_json(uri), json.loads(self.policy.read_text(encoding="utf-8")))
+
+    def test_did_requires_published_policy(self):
+        state = self.ctx.state.read()
+        state.pop("verifier_policy_uri")
+        self.ctx.state.write(state)
+        with self.assertRaisesRegex(ValueError, "Publique a política"):
+            dids.build_did_document(self.ctx, "verificador")
+
+    def test_document_without_policy_service_is_refused(self):
+        document = copy.deepcopy(self.documents[WALLETS["verificador"].address])
+        document.pop("service")
+        with self.assertRaisesRegex(ValueError, "não referencia uma política"):
+            dids.check_did_document(document, WALLETS["verificador"].address, "verificador")
 
 
 if __name__ == "__main__":

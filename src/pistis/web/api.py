@@ -36,7 +36,7 @@ OPERATIONS = {
     "emissor-de-credenciais": {name: getattr(issuer, name) for name in ("list_requests", "consult_request", "download_vp", "issue_credential", "revoke_credential", "consult_credentials")},
     "verificador": {name: getattr(verifier, name) for name in (
         "issue_challenge", "list_presentations", "verify_and_attest", "list_attestations",
-        "sync_attestations", "revoke_attestation", "consult_policy",
+        "sync_attestations", "revoke_attestation", "consult_policy", "publish_policy",
     )},
 }
 

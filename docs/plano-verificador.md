@@ -40,7 +40,7 @@ Revogação:   Emissor revoke_credential (bit na lista + DIDSet) → Verificador
 | Tema | Decisão |
 |---|---|
 | Quem é o Verificador | Papel independente (`verificador`), conta própria Ed25519 e DID próprio. Mantém a portabilidade: vários Loan Brokers podem aceitar o mesmo Verificador. |
-| Política do Verificador | `data/verificador/politica.json`: pares (Emissor, `CredentialType`) aceitos. `rules.json` do Loan Broker passa a listar o **Verificador** como emissor (é o emissor on-chain). |
+| Política do Verificador | `data/verificador/politica.json`: pares (Emissor, `CredentialType`) aceitos, publicada por `publish_policy` e apontada pelo serviço `#politica` do DID do Verificador, para que o Depositante veja quais Emissores estão por trás da `Credential`. `rules.json` do Loan Broker passa a listar o **Verificador** como emissor (é o emissor on-chain). |
 | `CredentialType` | O mesmo texto na VC (`credentialSubject.credentialType`) e na `Credential`. |
 | Status da VC | Bitstring Status List (W3C), 131072 bits, GZIP + base64url multibase, credencial de lista assinada pelo Emissor, publicada no IPFS e apontada pelo serviço `#status-list` do DID do Emissor. `credentialStatus` na VC: `BitstringStatusListEntry`, `statusPurpose: revocation`, `statusListCredential: <DID do Emissor>#status-list`. |
 | `URI` da `Credential` | `ipfs://<CID do recibo>`. O recibo (`PistisAttestationReceipt`) é público, sem dados de crédito: Verificador, titular, tipo, `vc.id`, `vc.issuer` (DID do Emissor), `vc.digest` = SHA-256 do JCS da VC assinada, `credentialStatus`, `verifiedAt`, `validUntil`, prova `eddsa-jcs-2022` do Verificador. Dá ao depositante a transparência de quem avaliou. |
@@ -105,6 +105,7 @@ B e C rodam em paralelo depois de A.
 
 ## 7. Pendências fora do escopo
 
-- `data/rules.json` e `tests/data/rules.json` listam o Emissor da implantação (`r4MjPAk…`). Com o modelo novo, precisam do endereço do Verificador da implantação, que ainda não existe. A conta do Verificador local fica só no `.env` (ignorado).
+- Na implantação, os domínios atuais listam o Emissor como emissor on-chain: precisam ser recriados (ou editados) com o Verificador (`r9jbcd4W…`, já em `data/rules.json`) antes de novas originações.
+- `sync_attestations` é manual: a revogação da VC só chega ao ledger quando o Verificador o executa.
 - Atualizar o `pistis-frontend` para o papel `verificador`.
 - Texto do TCC (Caps. 4 e 5): ator novo, modelo de confiança e fases do fluxo.

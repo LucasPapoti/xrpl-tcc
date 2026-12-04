@@ -266,7 +266,7 @@ A interface fica no repositório [pistis-frontend](https://github.com/brunolima2
 | `tomador` | `present_credential` | VP ao Loan Broker com a VC escolhida (`vc_id`) |
 | `verificador` | `issue_challenge`, `list_presentations` | Desafio para um titular (`holder_address`) e VPs recebidas |
 | `verificador` | `verify_and_attest` | Verifica a VP (`presentation_id`; padrão: a mais recente pendente) e emite a `Credential` com `URI` = recibo; com outra VC do mesmo titular e tipo, substitui a `Credential` (`CredentialDelete` + `CredentialCreate`) |
-| `verificador` | `list_attestations`, `consult_policy` | Atestações registradas e política em uso |
+| `verificador` | `list_attestations`, `consult_policy`, `publish_policy` | Atestações registradas, política em uso e sua publicação (serviço `#politica` do DID) |
 | `verificador` | `sync_attestations` | Relê o status e a validade de cada atestação ativa e dá `CredentialDelete` nas VCs revogadas ou expiradas |
 | `verificador` | `revoke_attestation` | `CredentialDelete` de uma atestação (`attestation_id`, ou `subject_address` e `credential_type`) |
 
@@ -298,13 +298,14 @@ source .venv/Scripts/activate
 source .venv/bin/activate
 ```
 
-Após o funding, publique e registre os documentos. Os scripts `upload_did` geram o DID a partir da conta (`DID_FILE = None`); o do Emissor referencia a metodologia e a lista de status publicadas antes. A publicação da metodologia sobe primeiro as regras de emissão de cada tipo (`data/emissor_de_credenciais/regras/`) e grava os CIDs delas no catálogo; o DID aponta para o catálogo e para a lista de status (serviço `#status-list`). O DID do Verificador publica a chave que assina os recibos de atestação:
+Após o funding, publique e registre os documentos. Os scripts `upload_did` geram o DID a partir da conta (`DID_FILE = None`); o do Emissor referencia a metodologia e a lista de status publicadas antes. A publicação da metodologia sobe primeiro as regras de emissão de cada tipo (`data/emissor_de_credenciais/regras/`) e grava os CIDs delas no catálogo; o DID aponta para o catálogo e para a lista de status (serviço `#status-list`). O DID do Verificador publica a chave que assina os recibos de atestação e aponta para a política publicada antes (serviço `#politica`):
 
 ```bash
 python -m tests.emissor_de_credenciais.upload_methodology
 python -m tests.emissor_de_credenciais.publish_status_list
 python -m tests.emissor_de_credenciais.upload_did
 python -m tests.emissor_de_credenciais.did_set
+python -m tests.verificador.publish_policy
 python -m tests.verificador.upload_did
 python -m tests.verificador.did_set
 python -m tests.depositante.upload_did
@@ -391,7 +392,7 @@ python -m tests.verificador.list_attestations
 | `loan_broker` | `consult_vault`, `set_borrower_domain`, `withdraw_cover`, `delete_loan_broker`, `delete_vault`, `delete_permissioned_domain` |
 | `depositante` | `consult_vault`, `withdraw` |
 | `emissor_de_credenciais` | `publish_status_list`, `consult_credentials`, `revoke_credential` |
-| `verificador` | `issue_challenge`, `list_presentations`, `list_attestations`, `revoke_attestation`, `consult_policy` |
+| `verificador` | `issue_challenge`, `list_presentations`, `list_attestations`, `revoke_attestation`, `consult_policy`, `publish_policy` |
 | `depositante`, `tomador` | `list_vcs`, `download_vc` |
 
 A retirada de cobertura e a exclusão de objetos dependem das obrigações existentes. Não execute outra operação da conta do Loan Broker entre `prepare_loan` e `sign_submit_loan`.

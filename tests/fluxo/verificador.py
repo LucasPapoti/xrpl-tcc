@@ -300,6 +300,7 @@ def s1_setup(flow, sc):
     flow.op(sc, "emissor_de_credenciais", "upload_methodology")
     published = flow.op(sc, "emissor_de_credenciais", "publish_status_list")
     sc.check("lista de status publicada antes do DID (sem DIDSet)", published["did_updated"] is False, summary_of(published))
+    policy = flow.op(sc, "verificador", "publish_policy")
     for role in ROLES:
         uploaded = flow.op(sc, role, "upload_did")
         flow.op(sc, role, "did_set", {"uri": uploaded["uri"]})
@@ -308,6 +309,9 @@ def s1_setup(flow, sc):
     sc.check("DID do Emissor aponta para a lista de status (#status-list)",
              dids.status_list_uri(issuer_document) == status_uri, status_uri)
     sc.objects["status_list_uri"] = status_uri
+    verifier_document = dids.resolve(flow.ctx, flow.address("verificador"))["document"]
+    sc.check("DID do Verificador aponta para a política publicada (#politica)",
+             dids.verifier_policy_uri(verifier_document) == policy["uri"], policy["uri"])
     sc.objects["did_documents"] = flow.ctx.state.read().get("did_documents")
 
     verifier = flow.address("verificador")

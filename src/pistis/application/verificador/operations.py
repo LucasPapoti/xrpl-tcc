@@ -264,5 +264,15 @@ def revoke_attestation(ctx, values):
 
 
 def consult_policy(ctx, values):
-    return {"policy_file": str(ctx.policy_file),
+    return {"policy_file": str(ctx.policy_file), "policy_uri": ctx.state.read().get("verifier_policy_uri", ""),
             "policy": [{"issuer": issuer, "credential_type": kind} for issuer, kind in ctx.verifier_policy()]}
+
+
+def publish_policy(ctx, values):
+    """Publish the (Credential Issuer, CredentialType) pairs this Verifier attests, for the DID's #politica service."""
+    ctx.verifier_policy()
+    document = dids.document_json(ctx.policy_file.read_text(encoding="utf-8"))
+    dids.public_document(document)
+    cid = dids.ipfs(ctx).add_json(document)
+    ctx.state.update(verifier_policy_uri="ipfs://" + cid)
+    return {"cid": cid, "uri": "ipfs://" + cid}
